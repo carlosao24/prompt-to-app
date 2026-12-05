@@ -28,3 +28,11 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+
+- Business rules (lead rotation, invoice totals, commissions, metrics) live as pure functions and a reducer in `src/lib/crm.ts`, tested in `src/test/crm.test.ts`. Why: UI stays thin and rules stay testable.
+- App state is an in-memory `useReducer` store (`src/components/crm/store.tsx`) rendered inside `<ClientOnly>` on `/`. Why: the user asked for a mock-data prototype; seed dates depend on the browser clock.
+- Active role and section are URL search params (`rol`, `tab`) on `/`, not component state. Why: one route keeps the in-memory store alive while switching views.
+- Sellers are soft-deleted (`eliminado`) and a sale snapshots service name, price and commission %. Why: invoices and past commissions must not change when the team or catalog is edited.
+- Invoice PDF uses `window.print()` with a `.print-root` portal copy and print CSS in `src/styles.css`. Why: exact layout fidelity without a PDF library.

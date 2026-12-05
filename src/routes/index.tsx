@@ -1,23 +1,50 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { ClientOnly, createFileRoute } from "@tanstack/react-router";
+import { CrmApp } from "@/components/crm/CrmApp";
+import { CrmProvider } from "@/components/crm/store";
 
-// The home route ships no og:image, so serve-time hosting can inject the
-// project's social preview (explicit og:image or latest screenshot).
 export const Route = createFileRoute("/")({
+  validateSearch: (search: Record<string, unknown>) => {
+    const out: { rol?: string; tab?: string } = {};
+    const rol = search["rol"];
+    const tab = search["tab"];
+    if (typeof rol === "string") out.rol = rol;
+    if (typeof tab === "string") out.tab = tab;
+    return out;
+  },
+  head: () => ({
+    meta: [
+      { title: "Andrea Educatips · CRM de leads y ventas" },
+      {
+        name: "description",
+        content:
+          "Gestiona leads de redes sociales, repártelos entre vendedores, confirma pagos y emite facturas de demostración.",
+      },
+      { property: "og:title", content: "Andrea Educatips · CRM de leads y ventas" },
+      {
+        property: "og:description",
+        content:
+          "Gestiona leads de redes sociales, repártelos entre vendedores, confirma pagos y emite facturas de demostración.",
+      },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+  }),
   component: Index,
 });
 
-// IMPORTANT: Replace this placeholder. See ./README.md for routing conventions.
 function Index() {
+  const { rol, tab } = Route.useSearch();
   return (
-    <div
-      className="flex min-h-screen items-center justify-center"
-      style={{ backgroundColor: "#fcfbf8" }}
+    <ClientOnly
+      fallback={
+        <div className="flex min-h-screen items-center justify-center text-sm text-muted-foreground">
+          Cargando Andrea Educatips…
+        </div>
+      }
     >
-      <img
-        data-lovable-blank-page-placeholder="REMOVE_THIS"
-        src="https://cdn.gpteng.co/blank-app-v1.svg"
-        alt="Your app will live here!"
-      />
-    </div>
+      <CrmProvider>
+        <CrmApp rol={rol ?? "admin"} tab={tab ?? ""} />
+      </CrmProvider>
+    </ClientOnly>
   );
 }
