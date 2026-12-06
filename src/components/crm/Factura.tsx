@@ -84,8 +84,8 @@ function DocumentoFactura({ lead, venta, vendedor }: { lead: Lead; venta: Venta;
       </div>
 
       <dl className="mt-4 ml-auto w-full max-w-xs space-y-1.5 text-sm">
-        <div className="flex justify-between"><dt className="text-muted-foreground">Subtotal</dt><dd className="tabular-nums">{dinero(subtotal)}</dd></div>
-        <div className="flex justify-between"><dt className="text-muted-foreground">IVA ({Math.round(IVA * 100)}%)</dt><dd className="tabular-nums">{dinero(iva)}</dd></div>
+        <div className="flex justify-between px-3"><dt className="text-muted-foreground">Subtotal</dt><dd className="tabular-nums">{dinero(subtotal)}</dd></div>
+        <div className="flex justify-between px-3"><dt className="text-muted-foreground">IVA ({Math.round(IVA * 100)}%)</dt><dd className="tabular-nums">{dinero(iva)}</dd></div>
         <div className="flex justify-between rounded-lg bg-primary px-3 py-2 font-display text-base font-bold text-primary-foreground">
           <dt>Total a pagar</dt><dd className="tabular-nums">{dinero(total)}</dd>
         </div>
@@ -114,7 +114,7 @@ export function FacturaDialog({ leadId, onClose }: { leadId: string | null; onCl
             <DialogTitle>Factura {venta.numeroFactura}</DialogTitle>
             <DialogDescription>Vista previa lista para imprimir o guardar como PDF.</DialogDescription>
           </DialogHeader>
-          <div className="rounded-xl border p-4 sm:p-6">{documento}</div>
+          <div className="rounded-xl border bg-card p-4 sm:p-6">{documento}</div>
           <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
             <Button
               variant="outline"
