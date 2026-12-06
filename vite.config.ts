@@ -10,9 +10,15 @@
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 
 export default defineConfig({
+  // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
+  // nitro/vite builds from this
   tanstackStart: {
-    // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
-    // nitro/vite builds from this
     server: { entry: "server" },
+  },
+  // Target Vercel (SSR via Nitro Build Output API -> .vercel/output).
+  // Inside a Lovable build, LOVABLE_NITRO_PRESET (Cloudflare) still wins, so this
+  // only affects local/CI builds like the Vercel deployment build.
+  nitro: {
+    preset: "vercel",
   },
 });
