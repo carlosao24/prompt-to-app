@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   comisionDe,
+  metricas,
   desglose,
   estadoInicial,
   reducer,
@@ -21,7 +22,6 @@ const v = (id: string, estado: Vendedor["estado"] = "OPERATIVO", eliminado = fal
 
 const datos: DatosLead = {
   nombre: "Cliente",
-  cedula: "1104567823",
   telefono: "0999999999",
   correo: "c@x.com",
   red: "Instagram",
@@ -84,6 +84,7 @@ describe("factura y comisiones", () => {
       tipo: "REGISTRAR_VENTA",
       leadId: "l2",
       servicioId: "s2",
+      cantidad: 1,
       cedula: "0102998847",
       voucherUrl: "x",
       ahora: "2026-12-05T12:00:00Z",
@@ -96,5 +97,56 @@ describe("factura y comisiones", () => {
     expect(lead?.estado).toBe("VENTA_CONCRETADA");
     expect(lead?.venta?.numeroFactura).toBe("001-001-000000003");
     expect(resumenVendedor(s, "v2").comisiones).toBe(antes + 18);
+  });
+});
+
+describe("cupos, cédula y no procedió", () => {
+  const ahora = "2026-12-05T12:00:00Z";
+  const base = () => estadoInicial(new Date(ahora));
+  const venta = { tipo: "REGISTRAR_VENTA", leadId: "l2", servicioId: "s2", cantidad: 3, cedula: "1790045218001", voucherUrl: "x", ahora } as const;
+
+  it("calcula subtotal, IVA y total por cantidad de cupos", () => {
+    expect(desglose(120, 3)).toEqual({ subtotal: 360, iva: 54, total: 414 });
+  });
+
+  it("la comisión y las métricas usan el subtotal de todos los cupos", () => {
+    let s = base();
+    const antes = resumenVendedor(s, "v2");
+    const ingresos = metricas(s, new Date(ahora)).ingresosMes;
+    s = reducer(s, venta);
+    s = reducer(s, { tipo: "CONFIRMAR_PAGO", leadId: "l2", ahora });
+    const lead = s.leads.find((l) => l.id === "l2");
+    expect(lead?.venta?.cantidad).toBe(3);
+    expect(lead?.venta?.cedula).toBe("1790045218001");
+    // María gana 15% de 3 × 120 = 54
+    expect(resumenVendedor(s, "v2").comisiones).toBe(antes.comisiones + 54);
+    expect(resumenVendedor(s, "v2").totalVendido).toBe(antes.totalVendido + 360);
+    expect(metricas(s, new Date(ahora)).ingresosMes).toBe(ingresos + 360);
+  });
+
+  it("no envía la venta a verificación sin cédula/RUC válido, sin comprobante o sin cantidad válida", () => {
+    const s = base();
+    expect(reducer(s, { ...venta, cedula: "" })).toBe(s);
+    expect(reducer(s, { ...venta, cedula: "123" })).toBe(s);
+    expect(reducer(s, { ...venta, voucherUrl: "" })).toBe(s);
+    expect(reducer(s, { ...venta, cantidad: 0 })).toBe(s);
+    expect(reducer(s, { ...venta, cantidad: 1.5 })).toBe(s);
+  });
+
+  it("No procedió cambia el estado del lead y deja de contarlo como activo", () => {
+    let s = base();
+    const activos = metricas(s, new Date(ahora)).leadsActivos;
+    s = reducer(s, { tipo: "NO_PROCEDIO", leadId: "l1" });
+    expect(s.leads.find((l) => l.id === "l1")?.estado).toBe("NO_PROCEDIO");
+    expect(s.leads.find((l) => l.id === "l1")?.vendedorId).toBe("v1");
+    const m = metricas(s, new Date(ahora));
+    expect(m.leadsActivos).toBe(activos - 1);
+    expect(m.noProcedieron).toBe(1);
+  });
+
+  it("No procedió no aplica a leads con venta registrada o concretada", () => {
+    const s = base();
+    expect(reducer(s, { tipo: "NO_PROCEDIO", leadId: "l3" }).leads.find((l) => l.id === "l3")?.estado).toBe("POR_VERIFICAR");
+    expect(reducer(s, { tipo: "NO_PROCEDIO", leadId: "l5" }).leads.find((l) => l.id === "l5")?.estado).toBe("VENTA_CONCRETADA");
   });
 });

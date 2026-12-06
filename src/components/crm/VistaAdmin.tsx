@@ -6,9 +6,10 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { desglose, metricas, type Vendedor } from "@/lib/crm";
+import { cn } from "@/lib/utils";
+import { ESTADOS_LEAD, desglose, metricas, type EstadoLead, type Vendedor } from "@/lib/crm";
 import { FacturaDialog } from "./Factura";
-import { Barra, EstadoBadge, GrillaServicios, Kpi, Panel, RedBadge, Seccion, Vacio, dinero, fecha } from "./shared";
+import { Barra, ETIQUETA_ESTADO, EstadoBadge, GrillaServicios, Kpi, Panel, RedBadge, Seccion, Vacio, dinero, fecha } from "./shared";
 import { useCrm } from "./store";
 
 export function VistaAdmin({ tab }: { tab: string }) {
@@ -21,6 +22,8 @@ export function VistaAdmin({ tab }: { tab: string }) {
 function Resumen() {
   const { state } = useCrm();
   const [factura, setFactura] = useState<string | null>(null);
+  const [filtro, setFiltro] = useState<EstadoLead | "TODOS">("TODOS");
+  const visibles = filtro === "TODOS" ? state.leads : state.leads.filter((l) => l.estado === filtro);
   const m = metricas(state, new Date());
   const maxVendedor = Math.max(0, ...m.porVendedor.map((f) => f.totalVendido));
   const maxServicio = Math.max(0, ...m.rankingServicios.map((s) => s.cantidad));
@@ -33,7 +36,7 @@ function Resumen() {
           <Kpi icono={TrendingUp} etiqueta="Ingresos del mes" valor={dinero(m.ingresosMes)} nota="Sin IVA" destacado />
           <Kpi icono={BadgeDollarSign} etiqueta="Ventas concretadas" valor={String(m.ventasConcretadas)} />
           <Kpi icono={Wallet} etiqueta="Comisiones por pagar" valor={dinero(m.comisionesPorPagar)} />
-          <Kpi icono={Inbox} etiqueta="Leads activos" valor={String(m.leadsActivos)} nota={`${m.porVerificar} por verificar`} />
+          <Kpi icono={Inbox} etiqueta="Leads activos" valor={String(m.leadsActivos)} nota={`${m.porVerificar} por verificar · ${m.noProcedieron} no procedieron`} />
         </div>
       </Seccion>
 
@@ -68,8 +71,28 @@ function Resumen() {
 
       <Panel>
         <h3 className="text-lg font-bold">Todos los leads</h3>
+        <div className="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0" role="group" aria-label="Filtrar leads por estado">
+          {(["TODOS", ...ESTADOS_LEAD] as const).map((e) => {
+            const total = e === "TODOS" ? state.leads.length : state.leads.filter((l) => l.estado === e).length;
+            return (
+              <button
+                key={e}
+                type="button"
+                aria-pressed={filtro === e}
+                onClick={() => setFiltro(e)}
+                className={cn(
+                  "shrink-0 rounded-full border px-3.5 py-2 text-sm font-medium transition",
+                  filtro === e ? "border-primary bg-primary text-primary-foreground" : "bg-card text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {e === "TODOS" ? "Todos" : ETIQUETA_ESTADO[e]} <span className="tabular-nums opacity-70">{total}</span>
+              </button>
+            );
+          })}
+        </div>
+        {visibles.length === 0 ? <p className="mt-4 text-sm text-muted-foreground">No hay leads en este estado.</p> : null}
         <ul className="mt-3 divide-y">
-          {state.leads.map((lead) => (
+          {visibles.map((lead) => (
             <li key={lead.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-3">
               <div className="min-w-0">
                 <p className="truncate font-semibold">{lead.nombre}</p>
@@ -122,9 +145,12 @@ function Pagos() {
                 </button>
                 <div className="min-w-0 flex-1">
                   <h3 className="truncate font-bold">{lead.nombre}</h3>
-                  <p className="text-sm text-muted-foreground">{venta.servicioNombre}</p>
+                  <p className="text-sm text-muted-foreground">
+                    {venta.servicioNombre} · {venta.cantidad} {venta.cantidad === 1 ? "cupo" : "cupos"} × {dinero(venta.precio)}
+                  </p>
+                  <p className="text-sm text-muted-foreground">Cédula/RUC: {venta.cedula}</p>
                   <p className="mt-1 text-sm">
-                    Debe ingresar <span className="font-semibold">{dinero(desglose(venta.precio).total)}</span> (con IVA)
+                    Debe ingresar <span className="font-semibold">{dinero(desglose(venta.precio, venta.cantidad).total)}</span> (con IVA)
                   </p>
                   <p className="text-sm text-muted-foreground">
                     Vendedor: {vendedor ? `${vendedor.nombre} · comisión ${vendedor.comision}%` : "Sin asignar"}

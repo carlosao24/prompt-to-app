@@ -17,7 +17,7 @@ function Dato({ etiqueta, valor }: { etiqueta: string; valor: string }) {
 }
 
 function DocumentoFactura({ lead, venta, vendedor }: { lead: Lead; venta: Venta; vendedor: string }) {
-  const { subtotal, iva, total } = desglose(venta.precio);
+  const { subtotal, iva, total } = desglose(venta.precio, venta.cantidad);
   return (
     <article className="bg-card text-card-foreground">
       <header className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto] print:grid-cols-[minmax(0,1fr)_auto]">
@@ -74,7 +74,7 @@ function DocumentoFactura({ lead, venta, vendedor }: { lead: Lead; venta: Venta;
           </thead>
           <tbody>
             <tr className="border-b">
-              <td className="px-3 py-3 tabular-nums">1</td>
+              <td className="px-3 py-3 tabular-nums">{venta.cantidad}</td>
               <td className="px-3 py-3 font-medium">{venta.servicioNombre}</td>
               <td className="px-3 py-3 text-right tabular-nums">{dinero(venta.precio)}</td>
               <td className="px-3 py-3 text-right tabular-nums">{dinero(subtotal)}</td>

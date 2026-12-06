@@ -15,6 +15,7 @@ export const ETIQUETA_ESTADO: Record<EstadoLead, string> = {
   GESTIONANDO: "Gestionando",
   POR_VERIFICAR: "Por verificar",
   VENTA_CONCRETADA: "Venta concretada",
+  NO_PROCEDIO: "No procedió",
 };
 
 const CLASE_ESTADO: Record<EstadoLead, string> = {
@@ -22,6 +23,7 @@ const CLASE_ESTADO: Record<EstadoLead, string> = {
   GESTIONANDO: "bg-warning/15 text-warning",
   POR_VERIFICAR: "bg-highlight/40 text-highlight-foreground",
   VENTA_CONCRETADA: "bg-success/12 text-success",
+  NO_PROCEDIO: "bg-destructive/10 text-destructive",
 };
 
 export function EstadoBadge({ estado }: { estado: EstadoLead }) {

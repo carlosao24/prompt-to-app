@@ -15,7 +15,7 @@ export const EMPRESA = {
 export const REDES = ["Instagram", "Facebook", "TikTok", "X"] as const;
 export type Red = (typeof REDES)[number];
 
-export const ESTADOS_LEAD = ["NUEVO", "GESTIONANDO", "POR_VERIFICAR", "VENTA_CONCRETADA"] as const;
+export const ESTADOS_LEAD = ["NUEVO", "GESTIONANDO", "POR_VERIFICAR", "VENTA_CONCRETADA", "NO_PROCEDIO"] as const;
 export type EstadoLead = (typeof ESTADOS_LEAD)[number];
 
 export type EstadoVendedor = "OPERATIVO" | "VACACIONES";
@@ -37,7 +37,10 @@ export interface Servicio {
 
 export interface Venta {
   servicioNombre: string;
+  /** Precio unitario sin IVA. */
   precio: number;
+  /** Cupos del mismo servicio. */
+  cantidad: number;
   cedula: string;
   voucherUrl: string;
   fechaRegistro: string;
@@ -49,7 +52,6 @@ export interface Venta {
 export interface Lead {
   id: string;
   nombre: string;
-  cedula: string;
   telefono: string;
   correo: string;
   red: Red;
@@ -71,7 +73,6 @@ export interface CrmState {
 
 export interface DatosLead {
   nombre: string;
-  cedula: string;
   telefono: string;
   correo: string;
   red: Red;
@@ -81,10 +82,12 @@ export interface DatosLead {
 export type Accion =
   | { tipo: "CREAR_LEAD"; datos: DatosLead; ahora: string }
   | { tipo: "CONTACTAR"; leadId: string }
+  | { tipo: "NO_PROCEDIO"; leadId: string }
   | {
       tipo: "REGISTRAR_VENTA";
       leadId: string;
       servicioId: string;
+      cantidad: number;
       cedula: string;
       voucherUrl: string;
       ahora: string;
@@ -110,13 +113,24 @@ export function siguienteVendedor(vendedores: Vendedor[], ultimoId: string | nul
   return null;
 }
 
-export function desglose(precio: number) {
-  const subtotal = redondear(precio);
+export const CUPOS_MAX = 500;
+
+export function cantidadValida(cantidad: number) {
+  return Number.isInteger(cantidad) && cantidad >= 1 && cantidad <= CUPOS_MAX;
+}
+
+/** Monto base de una venta (sin IVA): precio unitario por cantidad de cupos. */
+export function montoVenta(venta: Pick<Venta, "precio" | "cantidad">) {
+  return redondear(venta.precio * venta.cantidad);
+}
+
+export function desglose(precioUnitario: number, cantidad = 1) {
+  const subtotal = redondear(precioUnitario * cantidad);
   const iva = redondear(subtotal * IVA);
   return { subtotal, iva, total: redondear(subtotal + iva) };
 }
 
-/** La comisión se calcula sobre el precio sin IVA. */
+/** La comisión se calcula sobre el subtotal de la venta (sin IVA). */
 export function comisionDe(precio: number, porcentaje: number) {
   return redondear((precio * porcentaje) / 100);
 }
@@ -131,6 +145,11 @@ export function cedulaValida(valor: string) {
 
 export function limitarComision(valor: number) {
   return Math.min(100, Math.max(0, redondear(valor)));
+}
+
+/** Un lead abierto sigue en la bandeja de trabajo del vendedor sin venta registrada. */
+export function estaAbierto(estado: EstadoLead) {
+  return estado === "NUEVO" || estado === "GESTIONANDO";
 }
 
 export function reducer(state: CrmState, accion: Accion): CrmState {
@@ -159,21 +178,31 @@ export function reducer(state: CrmState, accion: Accion): CrmState {
           l.id === accion.leadId && l.estado === "NUEVO" ? { ...l, estado: "GESTIONANDO" } : l,
         ),
       };
-    case "REGISTRAR_VENTA": {
-      const servicio = state.servicios.find((s) => s.id === accion.servicioId);
-      if (!servicio) return state;
+    case "NO_PROCEDIO":
       return {
         ...state,
         leads: state.leads.map((l) =>
-          l.id === accion.leadId && (l.estado === "NUEVO" || l.estado === "GESTIONANDO")
+          l.id === accion.leadId && estaAbierto(l.estado) ? { ...l, estado: "NO_PROCEDIO" } : l,
+        ),
+      };
+    case "REGISTRAR_VENTA": {
+      const servicio = state.servicios.find((s) => s.id === accion.servicioId);
+      // Cédula/RUC y comprobante son obligatorios para enviar la venta a verificación.
+      if (!servicio || !cedulaValida(accion.cedula) || !accion.voucherUrl || !cantidadValida(accion.cantidad)) {
+        return state;
+      }
+      return {
+        ...state,
+        leads: state.leads.map((l) =>
+          l.id === accion.leadId && estaAbierto(l.estado)
             ? {
                 ...l,
-                cedula: accion.cedula,
                 estado: "POR_VERIFICAR",
                 venta: {
                   servicioNombre: servicio.nombre,
                   precio: servicio.precio,
-                  cedula: accion.cedula,
+                  cantidad: accion.cantidad,
+                  cedula: accion.cedula.trim(),
                   voucherUrl: accion.voucherUrl,
                   fechaRegistro: accion.ahora,
                   fechaConfirmacion: null,
@@ -242,7 +271,7 @@ export function reducer(state: CrmState, accion: Accion): CrmState {
       const leads = [...state.leads]
         .reverse()
         .map((l) => {
-          if (l.vendedorId !== accion.vendedorId || l.estado === "VENTA_CONCRETADA") return l;
+          if (l.vendedorId !== accion.vendedorId || l.estado === "VENTA_CONCRETADA" || l.estado === "NO_PROCEDIO") return l;
           const nuevo = siguienteVendedor(vendedores, ultimo);
           if (nuevo) ultimo = nuevo.id;
           return { ...l, vendedorId: nuevo ? nuevo.id : null };
@@ -282,7 +311,7 @@ export function ventasConcretadas(state: CrmState): VentaConcretada[] {
       lista.push({
         lead,
         venta: lead.venta,
-        comision: comisionDe(lead.venta.precio, lead.venta.comisionPct ?? 0),
+        comision: comisionDe(montoVenta(lead.venta), lead.venta.comisionPct ?? 0),
       });
     }
   }
@@ -293,7 +322,7 @@ export function resumenVendedor(state: CrmState, vendedorId: string) {
   const ventas = ventasConcretadas(state).filter((v) => v.lead.vendedorId === vendedorId);
   return {
     ventas,
-    totalVendido: redondear(ventas.reduce((s, v) => s + v.venta.precio, 0)),
+    totalVendido: redondear(ventas.reduce((s, v) => s + montoVenta(v.venta), 0)),
     comisiones: redondear(ventas.reduce((s, v) => s + v.comision, 0)),
   };
 }
@@ -311,15 +340,16 @@ export function metricas(state: CrmState, ahora: Date) {
       cantidad: 0,
       monto: 0,
     };
-    actual.cantidad += 1;
-    actual.monto = redondear(actual.monto + v.venta.precio);
+    actual.cantidad += v.venta.cantidad;
+    actual.monto = redondear(actual.monto + montoVenta(v.venta));
     servicios.set(v.venta.servicioNombre, actual);
   }
   return {
-    ingresosMes: redondear(delMes.reduce((s, v) => s + v.venta.precio, 0)),
+    ingresosMes: redondear(delMes.reduce((s, v) => s + montoVenta(v.venta), 0)),
     ventasConcretadas: ventas.length,
     comisionesPorPagar: redondear(ventas.reduce((s, v) => s + v.comision, 0)),
-    leadsActivos: state.leads.filter((l) => l.estado !== "VENTA_CONCRETADA").length,
+    leadsActivos: state.leads.filter((l) => l.estado !== "VENTA_CONCRETADA" && l.estado !== "NO_PROCEDIO").length,
+    noProcedieron: state.leads.filter((l) => l.estado === "NO_PROCEDIO").length,
     porVerificar: state.leads.filter((l) => l.estado === "POR_VERIFICAR").length,
     porVendedor: state.vendedores
       .map((vendedor) => ({ vendedor, ...resumenVendedor(state, vendedor.id) }))
@@ -379,6 +409,7 @@ export function estadoInicial(ahora: Date): CrmState {
     return {
       servicioNombre: s ? s.nombre : "",
       precio,
+      cantidad: 1,
       cedula,
       voucherUrl: comprobanteDemo(cliente, desglose(precio).total, `TRX-${cedula.slice(-6)}`),
       fechaRegistro: hace(horas + 2),
@@ -395,12 +426,12 @@ export function estadoInicial(ahora: Date): CrmState {
     ],
     servicios,
     leads: [
-      { id: "l6", nombre: "Andrés Salazar", cedula: "0926687451", telefono: "+593 98 114 5520", correo: "andres.salazar@gmail.com", red: "TikTok", servicioId: "s5", vendedorId: "v2", estado: "NUEVO", fechaCreacion: hace(1), venta: null },
-      { id: "l5", nombre: "Gabriela Vera", cedula: "1718453302", telefono: "+593 99 320 7741", correo: "gaby.vera@hotmail.com", red: "Instagram", servicioId: "s3", vendedorId: "v1", estado: "VENTA_CONCRETADA", fechaCreacion: hace(30), venta: venta("s3", "Gabriela Vera", "1718453302", 3, { pct: 12, factura: 2 }) },
-      { id: "l4", nombre: "Esteban Mora", cedula: "1790045218001", telefono: "+593 98 760 2219", correo: "emora@moraasociados.ec", red: "X", servicioId: "s6", vendedorId: "v2", estado: "VENTA_CONCRETADA", fechaCreacion: hace(50), venta: venta("s6", "Esteban Mora", "1790045218001", 6, { pct: 15, factura: 1 }) },
-      { id: "l3", nombre: "Paola Cedeño", cedula: "1311874490", telefono: "+593 96 455 1038", correo: "paola.cedeno@outlook.com", red: "TikTok", servicioId: "s4", vendedorId: "v1", estado: "POR_VERIFICAR", fechaCreacion: hace(20), venta: venta("s4", "Paola Cedeño", "1311874490", 1, null) },
-      { id: "l2", nombre: "Jorge Andrade", cedula: "0102998847", telefono: "+593 99 601 8872", correo: "jorge.andrade@gmail.com", red: "Facebook", servicioId: "s2", vendedorId: "v2", estado: "GESTIONANDO", fechaCreacion: hace(10), venta: null },
-      { id: "l1", nombre: "Daniela Ruiz", cedula: "1104567823", telefono: "+593 98 245 6610", correo: "dani.ruiz@gmail.com", red: "Instagram", servicioId: "s1", vendedorId: "v1", estado: "NUEVO", fechaCreacion: hace(4), venta: null },
+      { id: "l6", nombre: "Andrés Salazar", telefono: "+593 98 114 5520", correo: "andres.salazar@gmail.com", red: "TikTok", servicioId: "s5", vendedorId: "v2", estado: "NUEVO", fechaCreacion: hace(1), venta: null },
+      { id: "l5", nombre: "Gabriela Vera", telefono: "+593 99 320 7741", correo: "gaby.vera@hotmail.com", red: "Instagram", servicioId: "s3", vendedorId: "v1", estado: "VENTA_CONCRETADA", fechaCreacion: hace(30), venta: venta("s3", "Gabriela Vera", "1718453302", 3, { pct: 12, factura: 2 }) },
+      { id: "l4", nombre: "Esteban Mora", telefono: "+593 98 760 2219", correo: "emora@moraasociados.ec", red: "X", servicioId: "s6", vendedorId: "v2", estado: "VENTA_CONCRETADA", fechaCreacion: hace(50), venta: venta("s6", "Esteban Mora", "1790045218001", 6, { pct: 15, factura: 1 }) },
+      { id: "l3", nombre: "Paola Cedeño", telefono: "+593 96 455 1038", correo: "paola.cedeno@outlook.com", red: "TikTok", servicioId: "s4", vendedorId: "v1", estado: "POR_VERIFICAR", fechaCreacion: hace(20), venta: venta("s4", "Paola Cedeño", "1311874490", 1, null) },
+      { id: "l2", nombre: "Jorge Andrade", telefono: "+593 99 601 8872", correo: "jorge.andrade@gmail.com", red: "Facebook", servicioId: "s2", vendedorId: "v2", estado: "GESTIONANDO", fechaCreacion: hace(10), venta: null },
+      { id: "l1", nombre: "Daniela Ruiz", telefono: "+593 98 245 6610", correo: "dani.ruiz@gmail.com", red: "Instagram", servicioId: "s1", vendedorId: "v1", estado: "NUEVO", fechaCreacion: hace(4), venta: null },
     ],
     ultimoVendedorId: "v2",
     siguienteId: 7,

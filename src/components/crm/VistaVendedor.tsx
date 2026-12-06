@@ -1,12 +1,12 @@
 import { useState } from "react";
-import { BadgeDollarSign, FileText, Mail, MessageCircle, Percent, Phone, Receipt, Upload, Wallet } from "lucide-react";
+import { BadgeDollarSign, FileText, Mail, MessageCircle, Minus, Percent, Phone, Plus, Receipt, Upload, Wallet, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
-import { ESTADOS_LEAD, cedulaValida, comprobanteDemo, desglose, resumenVendedor, type EstadoLead, type Lead, type Vendedor } from "@/lib/crm";
+import { CUPOS_MAX, ESTADOS_LEAD, cantidadValida, cedulaValida, comprobanteDemo, desglose, estaAbierto, montoVenta, resumenVendedor, type EstadoLead, type Lead, type Vendedor } from "@/lib/crm";
 import { FacturaDialog } from "./Factura";
 import { ETIQUETA_ESTADO, EstadoBadge, GrillaServicios, Kpi, Panel, RedBadge, Seccion, Vacio, dinero, fecha } from "./shared";
 import { useCrm } from "./store";
@@ -38,7 +38,15 @@ function Bandeja({ vendedor }: { vendedor: Vendedor }) {
   const [filtro, setFiltro] = useState<EstadoLead | "TODOS">("TODOS");
   const [venta, setVenta] = useState<Lead | null>(null);
   const [factura, setFactura] = useState<string | null>(null);
-  const mios = state.leads.filter((l) => l.vendedorId === vendedor.id);
+  // Los leads marcados "No procedió" salen de la bandeja; Andrea los sigue viendo en su lista.
+  const mios = state.leads.filter((l) => l.vendedorId === vendedor.id && l.estado !== "NO_PROCEDIO");
+  const estados = ESTADOS_LEAD.filter((e) => e !== "NO_PROCEDIO");
+
+  const descartar = (lead: Lead) => {
+    if (!window.confirm(`¿Marcar a ${lead.nombre} como "No procedió"? Saldrá de tu bandeja.`)) return;
+    dispatch({ tipo: "NO_PROCEDIO", leadId: lead.id });
+    toast.info(`${lead.nombre} marcado como "No procedió"`, { description: "Ya no aparece en tu bandeja. Andrea lo verá en su lista." });
+  };
   const visibles = filtro === "TODOS" ? mios : mios.filter((l) => l.estado === filtro);
 
   const contactar = (lead: Lead, medio: string) => {
@@ -49,7 +57,7 @@ function Bandeja({ vendedor }: { vendedor: Vendedor }) {
   return (
     <Seccion titulo="Leads asignados" descripcion={`${mios.length} en tu bandeja`}>
       <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 lg:mx-0 lg:px-0" role="group" aria-label="Filtrar por estado">
-        {(["TODOS", ...ESTADOS_LEAD] as const).map((e) => {
+        {(["TODOS", ...estados] as const).map((e) => {
           const total = e === "TODOS" ? mios.length : mios.filter((l) => l.estado === e).length;
           return (
             <button
@@ -74,7 +82,7 @@ function Bandeja({ vendedor }: { vendedor: Vendedor }) {
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {visibles.map((lead) => {
             const servicio = lead.venta?.servicioNombre ?? state.servicios.find((s) => s.id === lead.servicioId)?.nombre ?? "Servicio retirado del catálogo";
-            const abierto = lead.estado === "NUEVO" || lead.estado === "GESTIONANDO";
+            const abierto = estaAbierto(lead.estado);
             return (
               <Panel key={lead.id} className="flex flex-col">
                 <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2">
@@ -101,6 +109,14 @@ function Bandeja({ vendedor }: { vendedor: Vendedor }) {
                       <Button size="sm" onClick={() => setVenta(lead)}>
                         <Receipt /> Registrar venta
                       </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                        onClick={() => descartar(lead)}
+                      >
+                        <XCircle /> No procedió
+                      </Button>
                     </>
                   ) : lead.estado === "POR_VERIFICAR" ? (
                     <p className="text-sm text-muted-foreground">Comprobante enviado. Esperando que Andrea confirme el pago.</p>
@@ -126,14 +142,20 @@ function RegistrarVenta({ lead, onClose }: { lead: Lead; onClose: () => void }) 
   const [servicioId, setServicioId] = useState(
     state.servicios.some((s) => s.id === lead.servicioId) ? lead.servicioId : (state.servicios[0]?.id ?? ""),
   );
-  const [cedula, setCedula] = useState(lead.cedula);
+  const [cantidadTexto, setCantidadTexto] = useState("1");
+  const [cedula, setCedula] = useState("");
   const [voucher, setVoucher] = useState("");
   const servicio = state.servicios.find((s) => s.id === servicioId);
-  const listo = Boolean(servicio) && cedulaValida(cedula) && voucher !== "";
+  const cantidad = Number(cantidadTexto);
+  const cantidadOk = cantidadTexto.trim() !== "" && cantidadValida(cantidad);
+  const montos = servicio && cantidadOk ? desglose(servicio.precio, cantidad) : null;
+  const listo = Boolean(servicio) && cantidadOk && cedulaValida(cedula) && voucher !== "";
+  const ajustar = (delta: number) =>
+    setCantidadTexto(String(Math.min(CUPOS_MAX, Math.max(1, (cantidadOk ? cantidad : 1) + delta))));
 
   const guardar = () => {
     if (!servicio || !listo) return;
-    dispatch({ tipo: "REGISTRAR_VENTA", leadId: lead.id, servicioId, cedula: cedula.trim(), voucherUrl: voucher, ahora: new Date().toISOString() });
+    dispatch({ tipo: "REGISTRAR_VENTA", leadId: lead.id, servicioId, cantidad, cedula: cedula.trim(), voucherUrl: voucher, ahora: new Date().toISOString() });
     toast.success("Venta registrada", { description: "Queda por verificar hasta que Andrea confirme el pago." });
     onClose();
   };
@@ -158,19 +180,54 @@ function RegistrarVenta({ lead, onClose }: { lead: Lead; onClose: () => void }) 
                 <option key={s.id} value={s.id}>{s.nombre} — {dinero(s.precio)}</option>
               ))}
             </select>
-            {servicio ? (
-              <p className="text-xs text-muted-foreground">
-                Total a transferir con IVA: <span className="font-semibold text-foreground">{dinero(desglose(servicio.precio).total)}</span>
-              </p>
-            ) : null}
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="venta-cedula">Cédula / RUC del cliente</Label>
-            <Input id="venta-cedula" inputMode="numeric" value={cedula} onChange={(e) => setCedula(e.target.value)} />
+            <Label htmlFor="venta-cantidad">Cantidad de cupos</Label>
+            <div className="flex items-center gap-2">
+              <Button type="button" variant="outline" size="icon" aria-label="Quitar un cupo" onClick={() => ajustar(-1)} disabled={!cantidadOk || cantidad <= 1}>
+                <Minus />
+              </Button>
+              <Input
+                id="venta-cantidad"
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={CUPOS_MAX}
+                step={1}
+                value={cantidadTexto}
+                onChange={(e) => setCantidadTexto(e.target.value)}
+                className="w-24 text-center tabular-nums"
+              />
+              <Button type="button" variant="outline" size="icon" aria-label="Agregar un cupo" onClick={() => ajustar(1)} disabled={cantidadOk && cantidad >= CUPOS_MAX}>
+                <Plus />
+              </Button>
+            </div>
+            <p className="text-xs text-muted-foreground">Un cupo por cada persona que recibe el servicio (por ejemplo, empleados de una empresa).</p>
+            {!cantidadOk ? <p className="text-xs text-destructive">Escribe un número entero entre 1 y {CUPOS_MAX}.</p> : null}
+          </div>
+          {servicio && montos ? (
+            <dl className="space-y-1 rounded-xl bg-muted p-3 text-sm">
+              <div className="flex justify-between gap-3">
+                <dt className="text-muted-foreground">{cantidad} × {dinero(servicio.precio)}</dt>
+                <dd className="tabular-nums">{dinero(montos.subtotal)}</dd>
+              </div>
+              <div className="flex justify-between gap-3">
+                <dt className="text-muted-foreground">IVA (15%)</dt>
+                <dd className="tabular-nums">{dinero(montos.iva)}</dd>
+              </div>
+              <div className="flex justify-between gap-3 font-semibold">
+                <dt>Total a transferir</dt>
+                <dd className="tabular-nums">{dinero(montos.total)}</dd>
+              </div>
+            </dl>
+          ) : null}
+          <div className="space-y-1.5">
+            <Label htmlFor="venta-cedula">Cédula / RUC del cliente (obligatorio)</Label>
+            <Input id="venta-cedula" inputMode="numeric" value={cedula} onChange={(e) => setCedula(e.target.value)} placeholder="10 o 13 dígitos" />
             {cedula && !cedulaValida(cedula) ? <p className="text-xs text-destructive">Debe tener 10 o 13 dígitos.</p> : null}
           </div>
           <div className="space-y-2">
-            <Label htmlFor="venta-voucher">Foto del comprobante de transferencia</Label>
+            <Label htmlFor="venta-voucher">Foto del comprobante de transferencia (obligatorio)</Label>
             <Input
               id="venta-voucher"
               type="file"
@@ -184,7 +241,8 @@ function RegistrarVenta({ lead, onClose }: { lead: Lead; onClose: () => void }) 
               type="button"
               variant="outline"
               size="sm"
-              onClick={() => servicio && setVoucher(comprobanteDemo(lead.nombre, desglose(servicio.precio).total, `TRX-${lead.id.toUpperCase()}`))}
+              disabled={!montos}
+              onClick={() => montos && setVoucher(comprobanteDemo(lead.nombre, montos.total, `TRX-${lead.id.toUpperCase()}`))}
             >
               <Upload /> Usar comprobante de ejemplo
             </Button>
@@ -224,7 +282,7 @@ function MisVentas({ vendedor }: { vendedor: Vendedor }) {
                 <h3 className="truncate font-bold">{lead.nombre}</h3>
                 <p className="text-sm text-muted-foreground">{venta.servicioNombre}</p>
                 <p className="mt-1 text-sm">
-                  {dinero(venta.precio)} · Comisión {venta.comisionPct}%:{" "}
+                  {venta.cantidad} × {dinero(venta.precio)} = {dinero(montoVenta(venta))} · Comisión {venta.comisionPct}%:{" "}
                   <span className="font-semibold text-success">{dinero(comision)}</span>
                   <span className="text-muted-foreground"> · {fecha(venta.fechaConfirmacion ?? venta.fechaRegistro)}</span>
                 </p>

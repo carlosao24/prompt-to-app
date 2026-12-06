@@ -4,11 +4,11 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { REDES, cedulaValida, siguienteVendedor, type Red } from "@/lib/crm";
+import { REDES, siguienteVendedor, type Red } from "@/lib/crm";
 import { GrillaServicios, Panel } from "./shared";
 import { useCrm } from "./store";
 
-const VACIO = { nombre: "", cedula: "", telefono: "", correo: "" };
+const VACIO = { nombre: "", telefono: "", correo: "" };
 
 export function FormularioPublico() {
   const { state, dispatch } = useCrm();
@@ -24,16 +24,14 @@ export function FormularioPublico() {
   const enviar = (e: FormEvent) => {
     e.preventDefault();
     const nombre = campos.nombre.trim();
-    const cedula = campos.cedula.trim();
     if (!nombre || !campos.telefono.trim() || !campos.correo.trim()) return setError("Completa todos los campos.");
-    if (!cedulaValida(cedula)) return setError("La cédula debe tener 10 dígitos o el RUC 13 dígitos.");
     if (!/^\S+@\S+\.\S+$/.test(campos.correo.trim())) return setError("Revisa el correo electrónico.");
     if (!state.servicios.some((s) => s.id === servicioId)) return setError("Elige un servicio de interés.");
 
     const vendedor = siguienteVendedor(state.vendedores, state.ultimoVendedorId);
     dispatch({
       tipo: "CREAR_LEAD",
-      datos: { nombre, cedula, telefono: campos.telefono.trim(), correo: campos.correo.trim(), red, servicioId },
+      datos: { nombre, telefono: campos.telefono.trim(), correo: campos.correo.trim(), red, servicioId },
       ahora: new Date().toISOString(),
     });
     setAsignacion({ cliente: nombre, vendedor: vendedor ? vendedor.nombre : null });
@@ -82,13 +80,9 @@ export function FormularioPublico() {
         <Panel>
           <h3 className="text-lg font-bold">2. Tus datos</h3>
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
+            <div className="space-y-1.5 sm:col-span-2">
               <Label htmlFor="nombre">Nombre completo</Label>
               <Input id="nombre" value={campos.nombre} onChange={cambiar("nombre")} autoComplete="name" />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="cedula">Cédula / RUC</Label>
-              <Input id="cedula" inputMode="numeric" value={campos.cedula} onChange={cambiar("cedula")} />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="telefono">Teléfono (WhatsApp)</Label>

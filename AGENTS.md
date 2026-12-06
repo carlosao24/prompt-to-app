@@ -36,3 +36,5 @@ use the editor.
 - Active role and section are URL search params (`rol`, `tab`) on `/`, not component state. Why: one route keeps the in-memory store alive while switching views.
 - Sellers are soft-deleted (`eliminado`) and a sale snapshots service name, price and commission %. Why: invoices and past commissions must not change when the team or catalog is edited.
 - Invoice PDF uses `window.print()` with a `.print-root` portal copy and print CSS in `src/styles.css`. Why: exact layout fidelity without a PDF library.
+- `Venta.precio` is the unit price and `Venta.cantidad` the seats; always derive amounts with `montoVenta` / `desglose(precio, cantidad)`. Why: totals, commissions and metrics must agree for multi-seat sales.
+- The customer's cédula/RUC lives only on `Venta` (captured when the sale is registered), never on `Lead`. Why: the public form no longer asks for it.
