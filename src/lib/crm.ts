@@ -28,6 +28,49 @@ export interface Vendedor {
   eliminado: boolean;
 }
 
+/** Usuarios del equipo interno con acceso al panel (datos quemados para la demo). */
+export interface Credencial {
+  nombre: string;
+  contrasena: string;
+  rol: "ADMIN" | "VENDEDOR";
+  /** Vendedor al que corresponde la credencia (solo rol VENDEDOR). */
+  vendedorId: string | null;
+}
+
+export const CREDENCIALES: Credencial[] = [
+  { nombre: "Andrea", contrasena: "Admin2026!", rol: "ADMIN", vendedorId: null },
+  { nombre: "Carlos Perez", contrasena: "Vendedor123*", rol: "VENDEDOR", vendedorId: "v1" },
+  { nombre: "Maria Gomez", contrasena: "Vendedor123*", rol: "VENDEDOR", vendedorId: "v2" },
+  { nombre: "Luis Torres", contrasena: "Vendedor123*", rol: "VENDEDOR", vendedorId: "v3" },
+];
+
+export type Sesion =
+  | { tipo: "ADMIN"; nombre: string }
+  | { tipo: "VENDEDOR"; nombre: string; vendedorId: string };
+
+const normalizar = (valor: string) =>
+  valor
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, " ");
+
+/** Valida credenciales contra los usuarios quemados; ignora mayúsculas, tildes y espacios extra. */
+export function autenticar(
+  vendedores: Vendedor[],
+  nombre: string,
+  contrasena: string,
+): Sesion | null {
+  const usuario = normalizar(nombre);
+  const cred = CREDENCIALES.find((c) => normalizar(c.nombre) === usuario);
+  if (!cred || cred.contrasena !== contrasena) return null;
+  if (cred.rol === "ADMIN") return { tipo: "ADMIN", nombre: "Andrea" };
+  const vendedor = vendedores.find((v) => v.id === cred.vendedorId && !v.eliminado);
+  if (!vendedor) return null;
+  return { tipo: "VENDEDOR", nombre: vendedor.nombre, vendedorId: vendedor.id };
+}
+
 export interface Servicio {
   id: string;
   nombre: string;
@@ -63,6 +106,7 @@ export interface Lead {
 }
 
 export interface CrmState {
+  sesion: Sesion | null;
   vendedores: Vendedor[];
   servicios: Servicio[];
   leads: Lead[];
@@ -80,6 +124,8 @@ export interface DatosLead {
 }
 
 export type Accion =
+  | { tipo: "INICIAR_SESION"; sesion: Sesion }
+  | { tipo: "CERRAR_SESION" }
   | { tipo: "CREAR_LEAD"; datos: DatosLead; ahora: string }
   | { tipo: "CONTACTAR"; leadId: string }
   | { tipo: "NO_PROCEDIO"; leadId: string }
@@ -154,6 +200,10 @@ export function estaAbierto(estado: EstadoLead) {
 
 export function reducer(state: CrmState, accion: Accion): CrmState {
   switch (accion.tipo) {
+    case "INICIAR_SESION":
+      return { ...state, sesion: accion.sesion };
+    case "CERRAR_SESION":
+      return { ...state, sesion: null };
     case "CREAR_LEAD": {
       const vendedor = siguienteVendedor(state.vendedores, state.ultimoVendedorId);
       const lead: Lead = {
@@ -419,6 +469,7 @@ export function estadoInicial(ahora: Date): CrmState {
     };
   };
   return {
+    sesion: null,
     vendedores: [
       { id: "v1", nombre: "Carlos Pérez", estado: "OPERATIVO", comision: 12, eliminado: false },
       { id: "v2", nombre: "María Gómez", estado: "OPERATIVO", comision: 15, eliminado: false },

@@ -6,12 +6,15 @@ import {
   Inbox,
   LayoutDashboard,
   Landmark,
+  LogIn,
+  LogOut,
   Users,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { EMPRESA, metricas } from "@/lib/crm";
 import { FormularioPublico } from "./FormularioPublico";
+import { Login } from "./Login";
 import { useCrm } from "./store";
 import { VistaAdmin } from "./VistaAdmin";
 import { VistaVendedor } from "./VistaVendedor";
@@ -24,11 +27,37 @@ interface ItemNav {
 }
 
 export function CrmApp({ rol, tab }: { rol: string; tab: string }) {
-  const { state } = useCrm();
+  const { state, dispatch } = useCrm();
   const navigate = useNavigate();
+  const sesion = state.sesion;
   const equipo = state.vendedores.filter((v) => !v.eliminado);
   const vendedor = equipo.find((v) => v.id === rol);
-  const rolActual = vendedor ? vendedor.id : rol === "publico" ? "publico" : "admin";
+
+  // El panel interno solo es visible con sesión activa del rol correspondiente.
+  let rolActual: string;
+  if (rol === "publico") {
+    rolActual = "publico";
+  } else if (rol === "login" || rol === "admin" || vendedor) {
+    if (sesion?.tipo === "ADMIN") {
+      rolActual = rol === "admin" || rol === "login" ? "admin" : "login";
+    } else if (sesion?.tipo === "VENDEDOR") {
+      rolActual = rol === sesion.vendedorId || rol === "login" ? sesion.vendedorId : "login";
+    } else {
+      rolActual = "login";
+    }
+  } else {
+    rolActual = "publico";
+  }
+
+  const vendedorActivo =
+    rolActual !== "publico" && rolActual !== "login" && rolActual !== "admin"
+      ? equipo.find((v) => v.id === rolActual)
+      : undefined;
+
+  const cerrarSesion = () => {
+    dispatch({ tipo: "CERRAR_SESION" });
+    void navigate({ to: "/", search: { rol: "publico", tab: "" } });
+  };
 
   let items: ItemNav[] = [];
   if (rolActual === "admin") {
@@ -39,8 +68,8 @@ export function CrmApp({ rol, tab }: { rol: string; tab: string }) {
       { id: "equipo", etiqueta: "Equipo", icono: Users },
       { id: "servicios", etiqueta: "Servicios", icono: BookOpen },
     ];
-  } else if (vendedor) {
-    const nuevos = state.leads.filter((l) => l.vendedorId === vendedor.id && l.estado === "NUEVO").length;
+  } else if (vendedorActivo) {
+    const nuevos = state.leads.filter((l) => l.vendedorId === vendedorActivo.id && l.estado === "NUEVO").length;
     items = [
       { id: "leads", etiqueta: "Leads", icono: Inbox, ...(nuevos > 0 ? { aviso: nuevos } : {}) },
       { id: "ventas", etiqueta: "Mis ventas", icono: BadgeDollarSign },
@@ -49,45 +78,63 @@ export function CrmApp({ rol, tab }: { rol: string; tab: string }) {
   }
   const tabActual = items.find((i) => i.id === tab)?.id ?? items[0]?.id ?? "";
   const subtitulo =
-    rolActual === "admin" ? "Administradora · Andrea" : vendedor ? `Vendedor · ${vendedor.nombre}` : "Formulario público";
+    rolActual === "admin"
+      ? "Administradora · Andrea"
+      : vendedorActivo
+        ? `Vendedor · ${vendedorActivo.nombre}`
+        : rolActual === "login"
+          ? "Iniciar sesión · Equipo interno"
+          : "Formulario público";
 
   return (
     <div className="min-h-screen bg-background lg:pl-64">
-      <aside className="fixed inset-y-0 left-0 hidden w-64 flex-col bg-sidebar p-4 text-sidebar-foreground lg:flex">
-        <Marca />
-        <nav aria-label="Secciones" className="mt-8 flex flex-1 flex-col gap-1">
-          {items.map((item) => (
+      {items.length > 0 ? (
+        <aside className="fixed inset-y-0 left-0 hidden w-64 flex-col bg-sidebar p-4 text-sidebar-foreground lg:flex">
+          <Marca />
+          <nav aria-label="Secciones" className="mt-8 flex flex-1 flex-col gap-1">
+            {items.map((item) => (
+              <Link
+                key={item.id}
+                to="/"
+                search={{ rol: rolActual, tab: item.id }}
+                aria-current={item.id === tabActual ? "page" : undefined}
+                className={cn(
+                  "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition",
+                  item.id === tabActual
+                    ? "bg-sidebar-primary text-sidebar-primary-foreground"
+                    : "text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+                )}
+              >
+                <item.icono className="size-4.5 shrink-0" />
+                <span className="flex-1">{item.etiqueta}</span>
+                {item.aviso ? (
+                  <span className="rounded-full bg-sidebar-foreground px-2 text-xs font-bold text-sidebar">{item.aviso}</span>
+                ) : null}
+              </Link>
+            ))}
             <Link
-              key={item.id}
               to="/"
-              search={{ rol: rolActual, tab: item.id }}
-              aria-current={item.id === tabActual ? "page" : undefined}
-              className={cn(
-                "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition",
-                item.id === tabActual
-                  ? "bg-sidebar-primary text-sidebar-primary-foreground"
-                  : "text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-              )}
+              search={{ rol: "publico", tab: "" }}
+              className="mt-2 flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-sidebar-foreground/80 transition hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
             >
-              <item.icono className="size-4.5 shrink-0" />
-              <span className="flex-1">{item.etiqueta}</span>
-              {item.aviso ? (
-                <span className="rounded-full bg-sidebar-foreground px-2 text-xs font-bold text-sidebar">{item.aviso}</span>
-              ) : null}
+              <GraduationCap className="size-4.5 shrink-0" />
+              <span className="flex-1">Ver formulario público</span>
             </Link>
-          ))}
-          {items.length === 0 ? (
-            <p className="rounded-xl bg-sidebar-accent p-3 text-sm text-sidebar-foreground/85">
-              Así ve el formulario una persona que llega desde un anuncio en redes sociales.
-            </p>
-          ) : null}
-        </nav>
-        <div className="space-y-0.5 border-t border-sidebar-border pt-4 text-xs text-sidebar-foreground/70">
-          <p>RUC {EMPRESA.ruc}</p>
-          <p>{EMPRESA.telefono}</p>
-          <p>{EMPRESA.redes}</p>
-        </div>
-      </aside>
+          </nav>
+          <button
+            type="button"
+            onClick={cerrarSesion}
+            className="mb-3 flex items-center gap-3 rounded-xl bg-sidebar-accent px-3 py-2.5 text-sm font-semibold text-sidebar-accent-foreground transition hover:bg-sidebar-accent/70"
+          >
+            <LogOut className="size-4.5" /> Cerrar sesión
+          </button>
+          <div className="space-y-0.5 border-t border-sidebar-border pt-4 text-xs text-sidebar-foreground/70">
+            <p>RUC {EMPRESA.ruc}</p>
+            <p>{EMPRESA.telefono}</p>
+            <p>{EMPRESA.redes}</p>
+          </div>
+        </aside>
+      ) : null}
 
       <header className="sticky top-0 z-30 border-b bg-background/90 backdrop-blur">
         <div className="mx-auto grid max-w-7xl grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 lg:px-8">
@@ -100,31 +147,59 @@ export function CrmApp({ rol, tab }: { rol: string; tab: string }) {
               <p className="truncate text-xs text-muted-foreground">{subtitulo}</p>
             </div>
           </div>
-          <label className="flex shrink-0 items-center gap-2 text-xs font-medium text-muted-foreground">
-            <span className="hidden sm:inline">Ver como</span>
-            <select
-              aria-label="Cambiar vista"
-              value={rolActual}
-              onChange={(e) => void navigate({ to: "/", search: { rol: e.target.value } })}
-              className="h-10 max-w-44 rounded-xl border border-input bg-card px-3 text-sm font-semibold text-foreground focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:outline-hidden sm:max-w-none"
+          {sesion ? (
+            <div className="flex shrink-0 items-center gap-2">
+              <span className="hidden max-w-40 truncate text-xs font-semibold text-muted-foreground sm:block">
+                {sesion.tipo === "ADMIN" ? "Administradora" : "Vendedor"} · {sesion.nombre}
+              </span>
+              {rolActual !== "publico" ? (
+                <Link
+                  to="/"
+                  search={{ rol: "publico", tab: "" }}
+                  className="hidden h-10 items-center rounded-xl border border-input px-3 text-sm font-medium transition hover:bg-accent sm:flex"
+                >
+                  Formulario cliente
+                </Link>
+              ) : null}
+              <button
+                type="button"
+                onClick={cerrarSesion}
+                className="flex h-10 items-center gap-2 rounded-xl bg-destructive px-3 text-sm font-semibold text-destructive-foreground transition hover:opacity-90"
+              >
+                <LogOut className="size-4" />
+                <span className="hidden sm:inline">Cerrar sesión</span>
+                <span className="sm:hidden">Salir</span>
+              </button>
+            </div>
+          ) : rolActual === "publico" ? (
+            <Link
+              to="/"
+              search={{ rol: "login", tab: "" }}
+              className="flex h-10 shrink-0 items-center gap-2 rounded-xl bg-primary px-3 text-sm font-semibold text-primary-foreground transition hover:opacity-90"
             >
-              <option value="admin">Administradora (Andrea)</option>
-              {equipo.map((v) => (
-                <option key={v.id} value={v.id}>
-                  Vendedor: {v.nombre}
-                </option>
-              ))}
-              <option value="publico">Formulario público (cliente)</option>
-            </select>
-          </label>
+              <LogIn className="size-4" />
+              <span className="hidden sm:inline">Iniciar sesión (equipo)</span>
+              <span className="sm:hidden">Entrar</span>
+            </Link>
+          ) : (
+            <Link
+              to="/"
+              search={{ rol: "publico", tab: "" }}
+              className="flex h-10 shrink-0 items-center gap-2 rounded-xl border border-input bg-card px-3 text-sm font-semibold transition hover:bg-accent"
+            >
+              Formulario cliente
+            </Link>
+          )}
         </div>
       </header>
 
       <main className="mx-auto max-w-7xl px-4 py-5 pb-28 lg:px-8 lg:py-8 lg:pb-12">
         {rolActual === "admin" ? (
           <VistaAdmin tab={tabActual} />
-        ) : vendedor ? (
-          <VistaVendedor vendedor={vendedor} tab={tabActual} />
+        ) : vendedorActivo ? (
+          <VistaVendedor vendedor={vendedorActivo} tab={tabActual} />
+        ) : rolActual === "login" ? (
+          <Login />
         ) : (
           <FormularioPublico />
         )}

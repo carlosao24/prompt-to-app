@@ -43,7 +43,7 @@ function Index() {
       }
     >
       <CrmProvider>
-        <CrmApp rol={rol ?? "admin"} tab={tab ?? ""} />
+        <CrmApp rol={rol ?? "publico"} tab={tab ?? ""} />
       </CrmProvider>
     </ClientOnly>
   );

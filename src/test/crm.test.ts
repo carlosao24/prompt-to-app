@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  autenticar,
   comisionDe,
+  estadoInicial,
   metricas,
   desglose,
-  estadoInicial,
   reducer,
   resumenVendedor,
   siguienteVendedor,
@@ -64,6 +65,54 @@ describe("reparto de leads", () => {
       asignados.push(s.leads[0]?.vendedorId ?? null);
     }
     expect(asignados).toEqual(["v3", "v1", "v2"]);
+  });
+});
+
+describe("inicio de sesión del equipo", () => {
+  const s = () => estadoInicial(new Date("2026-12-05T12:00:00Z"));
+
+  it("autentica a la administradora y a cada vendedor con sus credenciales", () => {
+    const base = s();
+    const admin = autenticar(base.vendedores, "Andrea", "Admin2026!");
+    expect(admin).toEqual({ tipo: "ADMIN", nombre: "Andrea" });
+    expect(autenticar(base.vendedores, "Carlos Perez", "Vendedor123*")).toEqual({
+      tipo: "VENDEDOR",
+      nombre: "Carlos Pérez",
+      vendedorId: "v1",
+    });
+    expect(autenticar(base.vendedores, "Maria Gomez", "Vendedor123*")).toMatchObject({ vendedorId: "v2" });
+    expect(autenticar(base.vendedores, "Luis Torres", "Vendedor123*")).toMatchObject({ vendedorId: "v3" });
+  });
+
+  it("ignora mayúsculas, tildes y espacios extra en el usuario", () => {
+    const base = s();
+    expect(autenticar(base.vendedores, "  carlos pérez ", "Vendedor123*")).toMatchObject({ vendedorId: "v1" });
+    expect(autenticar(base.vendedores, "ANDREA", "Admin2026!")?.tipo).toBe("ADMIN");
+  });
+
+  it("rechaza credenciales incorrectas", () => {
+    const base = s();
+    expect(autenticar(base.vendedores, "Andrea", "incorrecta")).toBeNull();
+    expect(autenticar(base.vendedores, "Desconocido", "Vendedor123*")).toBeNull();
+    expect(autenticar(base.vendedores, "Carlos Perez", "Admin2026!")).toBeNull();
+  });
+
+  it("la sesión entra y sale del estado por acciones", () => {
+    let base = s();
+    expect(base.sesion).toBeNull();
+    base = reducer(base, {
+      tipo: "INICIAR_SESION",
+      sesion: { tipo: "VENDEDOR", nombre: "Carlos Pérez", vendedorId: "v1" },
+    });
+    expect(base.sesion).toMatchObject({ tipo: "VENDEDOR", vendedorId: "v1" });
+    base = reducer(base, { tipo: "CERRAR_SESION" });
+    expect(base.sesion).toBeNull();
+  });
+
+  it("no permite iniciar sesión como un vendedor eliminado", () => {
+    let base = s();
+    base = reducer(base, { tipo: "ELIMINAR_VENDEDOR", vendedorId: "v1" });
+    expect(autenticar(base.vendedores, "Carlos Perez", "Vendedor123*")).toBeNull();
   });
 });
 
