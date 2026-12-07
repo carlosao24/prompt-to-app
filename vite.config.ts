@@ -18,7 +18,8 @@ export default defineConfig({
   // Target Vercel (SSR via Nitro Build Output API -> .vercel/output).
   // Inside a Lovable build, LOVABLE_NITRO_PRESET (Cloudflare) still wins, so this
   // only affects local/CI builds like the Vercel deployment build.
+  // scripts/build-node.mjs fuerza "node-server" para probar el build en local.
   nitro: {
-    preset: "vercel",
+    preset: process.env["NITRO_PRESET"] || "vercel",
   },
 });

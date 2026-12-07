@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { GraduationCap, Mail, Printer } from "lucide-react";
 import { toast } from "sonner";
@@ -100,11 +101,22 @@ function DocumentoFactura({ lead, venta, vendedor }: { lead: Lead; venta: Venta;
 
 export function FacturaDialog({ leadId, onClose }: { leadId: string | null; onClose: () => void }) {
   const { state } = useCrm();
+  // El portal solo puede montarse en el navegador; en SSR document.body no existe.
+  const [montado, setMontado] = useState(false);
+  useEffect(() => setMontado(true), []);
   const lead = state.leads.find((l) => l.id === leadId);
   const venta = lead?.estado === "VENTA_CONCRETADA" ? lead.venta : null;
   if (!lead || !venta) return null;
   const vendedor = state.vendedores.find((v) => v.id === lead.vendedorId)?.nombre ?? "Sin asignar";
   const documento = <DocumentoFactura lead={lead} venta={venta} vendedor={vendedor} />;
+
+  const imprimir = () => {
+    if (typeof window !== "undefined" && typeof window.print === "function") {
+      window.print();
+    } else {
+      toast.error("La impresión solo está disponible en el navegador.");
+    }
+  };
 
   return (
     <>
@@ -122,13 +134,13 @@ export function FacturaDialog({ leadId, onClose }: { leadId: string | null; onCl
             >
               <Mail /> Enviar por correo
             </Button>
-            <Button onClick={() => window.print()}>
+            <Button onClick={imprimir}>
               <Printer /> Descargar PDF / Imprimir
             </Button>
           </div>
         </DialogContent>
       </Dialog>
-      {createPortal(<div className="print-root hidden print:block">{documento}</div>, document.body)}
+      {montado ? createPortal(<div className="print-root hidden print:block">{documento}</div>, document.body) : null}
     </>
   );
 }
