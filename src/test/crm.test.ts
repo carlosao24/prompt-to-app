@@ -3,14 +3,18 @@ import {
   autenticar,
   camposActivos,
   comisionDe,
-  estadoInicial,
-  metricas,
   desglose,
+  estadoInicial,
+  guardarCamposEnDisco,
+  leerCamposGuardados,
+  metricas,
   parsearOpciones,
   reducer,
   respuestaCompletada,
   resumenVendedor,
+  sanearCampos,
   siguienteVendedor,
+  type CampoFormulario,
   type CrmState,
   type DatosLead,
   type Vendedor,
@@ -208,6 +212,70 @@ describe("editor del formulario público (solo administradora)", () => {
         etiqueta: "¿En qué horario prefieres tu asesoría?",
         tipo: "select",
         valor: "Noche (18:00-22:00)",
+      },
+    ]);
+  });
+});
+
+describe("persistencia del formulario en localStorage", () => {
+  it("guarda y lee la configuración de campos en un ciclo completo", () => {
+    window.localStorage.clear();
+    expect(leerCamposGuardados()).toBeNull();
+    const campos: CampoFormulario[] = [
+      {
+        id: "cf9",
+        etiqueta: "¿En qué ciudad estás?",
+        tipo: "texto",
+        opciones: [],
+        obligatorio: true,
+        activo: true,
+      },
+      {
+        id: "cf10",
+        etiqueta: "Horario",
+        tipo: "select",
+        opciones: ["Mañana", "Tarde"],
+        obligatorio: false,
+        activo: false,
+      },
+    ];
+    expect(guardarCamposEnDisco(campos)).toBe(true);
+    expect(leerCamposGuardados()).toEqual(campos);
+    window.localStorage.clear();
+  });
+
+  it("sanea lo corrupto: descarta elementos inválidos y tipos desconocidos", () => {
+    expect(sanearCampos("basura")).toBeNull();
+    expect(sanearCampos({})).toBeNull();
+    const mezcla = sanearCampos([
+      {
+        id: "a",
+        etiqueta: "Válido",
+        tipo: "texto",
+        opciones: "no-array",
+        obligatorio: "sí",
+        activo: false,
+      },
+      { id: "", etiqueta: "Sin id", tipo: "texto", opciones: [], obligatorio: false, activo: true },
+      { etiqueta: "Sin id pero ok", tipo: "texto", opciones: [], obligatorio: false, activo: true },
+      {
+        id: "b",
+        etiqueta: "Tipo desconocido",
+        tipo: "fecha",
+        opciones: [],
+        obligatorio: false,
+        activo: true,
+      },
+      null,
+    ]);
+    expect(mezcla).toEqual([
+      {
+        id: "a",
+        etiqueta: "Válido",
+        tipo: "texto",
+        opciones: [],
+        obligatorio: false,
+        activo: false,
       },
     ]);
   });

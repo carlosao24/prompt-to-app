@@ -1,5 +1,6 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
+  ArrowLeft,
   BadgeDollarSign,
   BookOpen,
   ClipboardList,
@@ -163,7 +164,21 @@ export function CrmApp({ rol, tab }: { rol: string; tab: string }) {
               <span className="hidden max-w-40 truncate text-xs font-semibold text-muted-foreground sm:block">
                 {sesion.tipo === "ADMIN" ? "Administradora" : "Vendedor"} · {sesion.nombre}
               </span>
-              {rolActual !== "publico" ? (
+              {rolActual === "publico" ? (
+                <Link
+                  to="/"
+                  search={{ rol: sesion.tipo === "ADMIN" ? "admin" : sesion.vendedorId, tab: "" }}
+                  className="flex h-10 items-center gap-2 rounded-xl bg-primary px-3 text-sm font-semibold text-primary-foreground transition hover:opacity-90"
+                >
+                  <ArrowLeft className="size-4" />
+                  <span className="hidden sm:inline">
+                    {sesion.tipo === "ADMIN"
+                      ? "Volver al Panel de Administradora"
+                      : "Volver a mi panel"}
+                  </span>
+                  <span className="sm:hidden">Volver al panel</span>
+                </Link>
+              ) : (
                 <Link
                   to="/"
                   search={{ rol: "publico", tab: "" }}
@@ -171,7 +186,7 @@ export function CrmApp({ rol, tab }: { rol: string; tab: string }) {
                 >
                   Formulario cliente
                 </Link>
-              ) : null}
+              )}
               <button
                 type="button"
                 onClick={cerrarSesion}
@@ -212,7 +227,27 @@ export function CrmApp({ rol, tab }: { rol: string; tab: string }) {
         ) : rolActual === "login" ? (
           <Login />
         ) : (
-          <FormularioPublico />
+          <div className="space-y-5">
+            {sesion ? (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-warning/40 bg-highlight/40 px-4 py-3">
+                <p className="min-w-0 text-sm font-medium">
+                  Vista de comprobación: así ve el formulario un cliente que llega de redes
+                  sociales.
+                </p>
+                <Link
+                  to="/"
+                  search={{ rol: sesion.tipo === "ADMIN" ? "admin" : sesion.vendedorId, tab: "" }}
+                  className="flex h-10 shrink-0 items-center gap-2 rounded-xl bg-primary px-3 text-sm font-semibold text-primary-foreground transition hover:opacity-90"
+                >
+                  <ArrowLeft className="size-4" />
+                  {sesion.tipo === "ADMIN"
+                    ? "Volver al Panel de Administradora"
+                    : "Volver a mi panel"}
+                </Link>
+              </div>
+            ) : null}
+            <FormularioPublico />
+          </div>
         )}
       </main>
 

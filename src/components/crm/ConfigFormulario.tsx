@@ -1,5 +1,16 @@
 import { useState, type FormEvent } from "react";
-import { Eye, ListChecks, Lock, Plus, Trash2 } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import {
+  CheckCircle2,
+  Eye,
+  ExternalLink,
+  ListChecks,
+  Lock,
+  Plus,
+  Save,
+  Trash2,
+  TriangleAlert,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -7,7 +18,14 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
-import { camposActivos, parsearOpciones, type CampoFormulario, type TipoCampo } from "@/lib/crm";
+import {
+  camposActivos,
+  guardarCamposEnDisco,
+  leerCamposGuardados,
+  parsearOpciones,
+  type CampoFormulario,
+  type TipoCampo,
+} from "@/lib/crm";
 import { Panel, Seccion, Vacio } from "./shared";
 import { useCrm } from "./store";
 
@@ -29,11 +47,50 @@ const CAMPOS_BASE = [
 
 export function ConfigFormulario() {
   const { state } = useCrm();
+  // Copia guardada en localStorage: los cambios en el editor quedan "sin guardar" hasta pulsar Guardar.
+  const [guardados, setGuardados] = useState<CampoFormulario[]>(
+    () => leerCamposGuardados() ?? state.camposFormulario,
+  );
+  const sucio = JSON.stringify(state.camposFormulario) !== JSON.stringify(guardados);
+
+  const guardar = () => {
+    if (guardarCamposEnDisco(state.camposFormulario)) {
+      setGuardados(state.camposFormulario);
+      toast.success("Cambios del formulario guardados", {
+        description: "Quedaron en este navegador y persisten al recargar la página.",
+      });
+    } else {
+      toast.error("No se pudo guardar la configuración en este navegador.");
+    }
+  };
 
   return (
     <Seccion
       titulo="Configurar formulario de clientes"
-      descripcion="Agrega, edita, oculta o elimina preguntas adicionales. Los clientes ven los cambios al instante."
+      descripcion="Agrega, edita, oculta o elimina preguntas adicionales. Guarda los cambios para que persistan al recargar."
+      accion={
+        <div className="flex flex-wrap items-center gap-2">
+          {sucio ? (
+            <span className="flex items-center gap-1.5 rounded-full bg-warning/15 px-3 py-1.5 text-xs font-semibold text-warning">
+              <TriangleAlert className="size-3.5" /> Cambios sin guardar
+            </span>
+          ) : (
+            <span className="flex items-center gap-1.5 rounded-full bg-success/12 px-3 py-1.5 text-xs font-semibold text-success">
+              <CheckCircle2 className="size-3.5" /> Guardado
+            </span>
+          )}
+          <Link
+            to="/"
+            search={{ rol: "publico", tab: "" }}
+            className="flex h-10 items-center gap-2 rounded-xl border border-input bg-card px-3 text-sm font-medium transition hover:bg-accent"
+          >
+            <ExternalLink className="size-4" /> Ver formulario público
+          </Link>
+          <Button onClick={guardar} disabled={!sucio} size="lg">
+            <Save /> Guardar cambios del formulario
+          </Button>
+        </div>
+      }
     >
       <div className="grid gap-4 lg:grid-cols-2">
         <Panel>

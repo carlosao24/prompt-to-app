@@ -237,6 +237,64 @@ export function estaAbierto(estado: EstadoLead) {
 /** Campos adicionales visibles en el formulario público. */
 export const camposActivos = (campos: CampoFormulario[]) => campos.filter((c) => c.activo);
 
+/** Clave bajo la que se guarda la configuración del formulario público. */
+export const CLAVE_FORMULARIO = "andrea_educatips_form_config_v1";
+
+const TIPOS_VALIDOS: TipoCampo[] = ["texto", "textarea", "select", "checkbox"];
+
+/** Valida y normaliza lo leído de localStorage; devuelve null si no es utilizable. */
+export function sanearCampos(datos: unknown): CampoFormulario[] | null {
+  if (!Array.isArray(datos)) return null;
+  const campos = datos
+    .map((d): CampoFormulario | null => {
+      if (typeof d !== "object" || d === null) return null;
+      const c = d as Record<string, unknown>;
+      if (typeof c["id"] !== "string" || !c["id"]) return null;
+      if (typeof c["etiqueta"] !== "string" || !c["etiqueta"].trim()) return null;
+      if (typeof c["tipo"] !== "string" || !TIPOS_VALIDOS.includes(c["tipo"] as TipoCampo))
+        return null;
+      const opciones = c["opciones"];
+      return {
+        id: c["id"],
+        etiqueta: c["etiqueta"],
+        tipo: c["tipo"] as TipoCampo,
+        opciones: Array.isArray(opciones)
+          ? opciones.filter((o): o is string => typeof o === "string")
+          : [],
+        obligatorio: c["obligatorio"] === true,
+        activo: c["activo"] !== false,
+      };
+    })
+    .filter((c): c is CampoFormulario => c !== null);
+  return campos;
+}
+
+/** Lee la configuración guardada; null si no hay nada o está corrupta. */
+export function leerCamposGuardados(clave: string = CLAVE_FORMULARIO): CampoFormulario[] | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(clave);
+    if (!raw) return null;
+    return sanearCampos(JSON.parse(raw));
+  } catch {
+    return null;
+  }
+}
+
+/** Guarda la configuración en localStorage; false si el navegador lo rechaza. */
+export function guardarCamposEnDisco(
+  campos: CampoFormulario[],
+  clave: string = CLAVE_FORMULARIO,
+): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    window.localStorage.setItem(clave, JSON.stringify(campos));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Convierte "Mañana, Tarde, Noche" en ["Mañana", "Tarde", "Noche"]. */
 export function parsearOpciones(texto: string): string[] {
   return texto
@@ -414,11 +472,15 @@ export function reducer(state: CrmState, accion: Accion): CrmState {
     case "ELIMINAR_SERVICIO":
       return { ...state, servicios: state.servicios.filter((s) => s.id !== accion.servicioId) };
     case "AGREGAR_CAMPO_FORM": {
-      const campo = { ...accion.campo, id: `cf${state.siguienteId}` };
+      const campo = { ...accion.campo, id: "" };
       if (!campo.etiqueta.trim()) return state;
+      // Id sin colisiones: el siguiente libre contando los campos ya persistidos en localStorage.
+      let n = state.siguienteId;
+      while (state.camposFormulario.some((c) => c.id === `cf${n}`)) n++;
+      campo.id = `cf${n}`;
       return {
         ...state,
-        siguienteId: state.siguienteId + 1,
+        siguienteId: n + 1,
         camposFormulario: [...state.camposFormulario, campo],
       };
     }
