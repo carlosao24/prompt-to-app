@@ -15,7 +15,13 @@ export const EMPRESA = {
 export const REDES = ["Instagram", "Facebook", "TikTok", "X"] as const;
 export type Red = (typeof REDES)[number];
 
-export const ESTADOS_LEAD = ["NUEVO", "GESTIONANDO", "POR_VERIFICAR", "VENTA_CONCRETADA", "NO_PROCEDIO"] as const;
+export const ESTADOS_LEAD = [
+  "NUEVO",
+  "GESTIONANDO",
+  "POR_VERIFICAR",
+  "VENTA_CONCRETADA",
+  "NO_PROCEDIO",
+] as const;
 export type EstadoLead = (typeof ESTADOS_LEAD)[number];
 
 export type EstadoVendedor = "OPERATIVO" | "VACACIONES";
@@ -45,8 +51,7 @@ export const CREDENCIALES: Credencial[] = [
 ];
 
 export type Sesion =
-  | { tipo: "ADMIN"; nombre: string }
-  | { tipo: "VENDEDOR"; nombre: string; vendedorId: string };
+  { tipo: "ADMIN"; nombre: string } | { tipo: "VENDEDOR"; nombre: string; vendedorId: string };
 
 const normalizar = (valor: string) =>
   valor
@@ -92,6 +97,27 @@ export interface Venta {
   numeroFactura: string | null;
 }
 
+/** Campo personalizado que la administradora agrega al formulario público. */
+export type TipoCampo = "texto" | "textarea" | "select" | "checkbox";
+
+export interface CampoFormulario {
+  id: string;
+  etiqueta: string;
+  tipo: TipoCampo;
+  /** Opciones separadas por coma para el tipo select. */
+  opciones: string[];
+  obligatorio: boolean;
+  /** Inactivo: la administradora lo oculta del formulario sin borrarlo. */
+  activo: boolean;
+}
+
+/** Respuesta de un cliente a un campo personalizado, guardada junto al lead. */
+export interface RespuestaCampo {
+  etiqueta: string;
+  tipo: TipoCampo;
+  valor: string | boolean;
+}
+
 export interface Lead {
   id: string;
   nombre: string;
@@ -103,12 +129,15 @@ export interface Lead {
   estado: EstadoLead;
   fechaCreacion: string;
   venta: Venta | null;
+  respuestas: RespuestaCampo[];
 }
 
 export interface CrmState {
   sesion: Sesion | null;
   vendedores: Vendedor[];
   servicios: Servicio[];
+  /** Campos adicionales del formulario público (solo los edita la administradora). */
+  camposFormulario: CampoFormulario[];
   leads: Lead[];
   ultimoVendedorId: string | null;
   siguienteId: number;
@@ -121,6 +150,7 @@ export interface DatosLead {
   correo: string;
   red: Red;
   servicioId: string;
+  respuestas: RespuestaCampo[];
 }
 
 export type Accion =
@@ -144,12 +174,18 @@ export type Accion =
   | { tipo: "AGREGAR_VENDEDOR"; nombre: string; comision: number }
   | { tipo: "ELIMINAR_VENDEDOR"; vendedorId: string }
   | { tipo: "AGREGAR_SERVICIO"; nombre: string; precio: number; datoAdicional: string }
-  | { tipo: "ELIMINAR_SERVICIO"; servicioId: string };
+  | { tipo: "ELIMINAR_SERVICIO"; servicioId: string }
+  | { tipo: "AGREGAR_CAMPO_FORM"; campo: Omit<CampoFormulario, "id"> }
+  | { tipo: "ACTUALIZAR_CAMPO_FORM"; id: string; campo: Omit<CampoFormulario, "id"> }
+  | { tipo: "ELIMINAR_CAMPO_FORM"; id: string };
 
 const redondear = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
 /** Siguiente vendedor OPERATIVO en orden rotativo, después del último que recibió un lead. */
-export function siguienteVendedor(vendedores: Vendedor[], ultimoId: string | null): Vendedor | null {
+export function siguienteVendedor(
+  vendedores: Vendedor[],
+  ultimoId: string | null,
+): Vendedor | null {
   const n = vendedores.length;
   const inicio = ultimoId === null ? -1 : vendedores.findIndex((v) => v.id === ultimoId);
   for (let paso = 1; paso <= n; paso++) {
@@ -198,6 +234,28 @@ export function estaAbierto(estado: EstadoLead) {
   return estado === "NUEVO" || estado === "GESTIONANDO";
 }
 
+/** Campos adicionales visibles en el formulario público. */
+export const camposActivos = (campos: CampoFormulario[]) => campos.filter((c) => c.activo);
+
+/** Convierte "Mañana, Tarde, Noche" en ["Mañana", "Tarde", "Noche"]. */
+export function parsearOpciones(texto: string): string[] {
+  return texto
+    .split(",")
+    .map((o) => o.trim())
+    .filter(Boolean);
+}
+
+/** Valor crudo de un input según el tipo de campo (checkbox guarda booleano). */
+export function valorCampo(tipo: TipoCampo, bruto: string | boolean): string | boolean {
+  return tipo === "checkbox" ? Boolean(bruto) : String(bruto ?? "").trim();
+}
+
+/** Un campo obligatorio está cumplido si el texto no está vacío o el checkbox está marcado. */
+export function respuestaCompletada(campo: CampoFormulario, valor: string | boolean): boolean {
+  if (!campo.obligatorio) return true;
+  return campo.tipo === "checkbox" ? valor === true : String(valor ?? "").trim() !== "";
+}
+
 export function reducer(state: CrmState, accion: Accion): CrmState {
   switch (accion.tipo) {
     case "INICIAR_SESION":
@@ -238,7 +296,12 @@ export function reducer(state: CrmState, accion: Accion): CrmState {
     case "REGISTRAR_VENTA": {
       const servicio = state.servicios.find((s) => s.id === accion.servicioId);
       // Cédula/RUC y comprobante son obligatorios para enviar la venta a verificación.
-      if (!servicio || !cedulaValida(accion.cedula) || !accion.voucherUrl || !cantidadValida(accion.cantidad)) {
+      if (
+        !servicio ||
+        !cedulaValida(accion.cedula) ||
+        !accion.voucherUrl ||
+        !cantidadValida(accion.cantidad)
+      ) {
         return state;
       }
       return {
@@ -321,7 +384,12 @@ export function reducer(state: CrmState, accion: Accion): CrmState {
       const leads = [...state.leads]
         .reverse()
         .map((l) => {
-          if (l.vendedorId !== accion.vendedorId || l.estado === "VENTA_CONCRETADA" || l.estado === "NO_PROCEDIO") return l;
+          if (
+            l.vendedorId !== accion.vendedorId ||
+            l.estado === "VENTA_CONCRETADA" ||
+            l.estado === "NO_PROCEDIO"
+          )
+            return l;
           const nuevo = siguienteVendedor(vendedores, ultimo);
           if (nuevo) ultimo = nuevo.id;
           return { ...l, vendedorId: nuevo ? nuevo.id : null };
@@ -345,6 +413,27 @@ export function reducer(state: CrmState, accion: Accion): CrmState {
       };
     case "ELIMINAR_SERVICIO":
       return { ...state, servicios: state.servicios.filter((s) => s.id !== accion.servicioId) };
+    case "AGREGAR_CAMPO_FORM": {
+      const campo = { ...accion.campo, id: `cf${state.siguienteId}` };
+      if (!campo.etiqueta.trim()) return state;
+      return {
+        ...state,
+        siguienteId: state.siguienteId + 1,
+        camposFormulario: [...state.camposFormulario, campo],
+      };
+    }
+    case "ACTUALIZAR_CAMPO_FORM":
+      return {
+        ...state,
+        camposFormulario: state.camposFormulario.map((c) =>
+          c.id === accion.id && accion.campo.etiqueta.trim() ? { ...c, ...accion.campo } : c,
+        ),
+      };
+    case "ELIMINAR_CAMPO_FORM":
+      return {
+        ...state,
+        camposFormulario: state.camposFormulario.filter((c) => c.id !== accion.id),
+      };
   }
 }
 
@@ -398,7 +487,9 @@ export function metricas(state: CrmState, ahora: Date) {
     ingresosMes: redondear(delMes.reduce((s, v) => s + montoVenta(v.venta), 0)),
     ventasConcretadas: ventas.length,
     comisionesPorPagar: redondear(ventas.reduce((s, v) => s + v.comision, 0)),
-    leadsActivos: state.leads.filter((l) => l.estado !== "VENTA_CONCRETADA" && l.estado !== "NO_PROCEDIO").length,
+    leadsActivos: state.leads.filter(
+      (l) => l.estado !== "VENTA_CONCRETADA" && l.estado !== "NO_PROCEDIO",
+    ).length,
     noProcedieron: state.leads.filter((l) => l.estado === "NO_PROCEDIO").length,
     porVerificar: state.leads.filter((l) => l.estado === "POR_VERIFICAR").length,
     porVendedor: state.vendedores
@@ -440,11 +531,36 @@ export function comprobanteDemo(cliente: string, monto: number, referencia: stri
 export function estadoInicial(ahora: Date): CrmState {
   const hace = (horas: number) => new Date(ahora.getTime() - horas * 3_600_000).toISOString();
   const servicios: Servicio[] = [
-    { id: "s1", nombre: "Asesoría Académica Personalizada", precio: 45, datoAdicional: "Modalidad: Zoom en vivo" },
-    { id: "s2", nombre: "Curso Intensivo de Oratoria", precio: 120, datoAdicional: "Duración: 4 semanas" },
-    { id: "s3", nombre: "Taller de Estrategias de Estudio", precio: 35, datoAdicional: "Duración: 3 horas" },
-    { id: "s4", nombre: "Mentoría de Marca Personal", precio: 180, datoAdicional: "Duración: 6 semanas" },
-    { id: "s5", nombre: "Pack de Recursos Digitales", precio: 25, datoAdicional: "Acceso: descarga inmediata" },
+    {
+      id: "s1",
+      nombre: "Asesoría Académica Personalizada",
+      precio: 45,
+      datoAdicional: "Modalidad: Zoom en vivo",
+    },
+    {
+      id: "s2",
+      nombre: "Curso Intensivo de Oratoria",
+      precio: 120,
+      datoAdicional: "Duración: 4 semanas",
+    },
+    {
+      id: "s3",
+      nombre: "Taller de Estrategias de Estudio",
+      precio: 35,
+      datoAdicional: "Duración: 3 horas",
+    },
+    {
+      id: "s4",
+      nombre: "Mentoría de Marca Personal",
+      precio: 180,
+      datoAdicional: "Duración: 6 semanas",
+    },
+    {
+      id: "s5",
+      nombre: "Pack de Recursos Digitales",
+      precio: 25,
+      datoAdicional: "Acceso: descarga inmediata",
+    },
     { id: "s6", nombre: "Consultoría 1 a 1", precio: 60, datoAdicional: "Sesión: 60 minutos" },
   ];
   const venta = (
@@ -476,13 +592,129 @@ export function estadoInicial(ahora: Date): CrmState {
       { id: "v3", nombre: "Luis Torres", estado: "VACACIONES", comision: 10, eliminado: false },
     ],
     servicios,
+    // Campos adicionales del formulario público, configurados por la administradora.
+    camposFormulario: [
+      {
+        id: "cf1",
+        etiqueta: "¿En qué horario prefieres tu asesoría?",
+        tipo: "select",
+        opciones: ["Mañana (8:00-12:00)", "Tarde (13:00-17:00)", "Noche (18:00-22:00)"],
+        obligatorio: true,
+        activo: true,
+      },
+      {
+        id: "cf2",
+        etiqueta: "Cuéntanos brevemente tu objetivo",
+        tipo: "textarea",
+        opciones: [],
+        obligatorio: false,
+        activo: true,
+      },
+      {
+        id: "cf3",
+        etiqueta: "¿Aceptas recibir promociones por WhatsApp?",
+        tipo: "checkbox",
+        opciones: [],
+        obligatorio: false,
+        activo: false,
+      },
+    ],
     leads: [
-      { id: "l6", nombre: "Andrés Salazar", telefono: "+593 98 114 5520", correo: "andres.salazar@gmail.com", red: "TikTok", servicioId: "s5", vendedorId: "v2", estado: "NUEVO", fechaCreacion: hace(1), venta: null },
-      { id: "l5", nombre: "Gabriela Vera", telefono: "+593 99 320 7741", correo: "gaby.vera@hotmail.com", red: "Instagram", servicioId: "s3", vendedorId: "v1", estado: "VENTA_CONCRETADA", fechaCreacion: hace(30), venta: venta("s3", "Gabriela Vera", "1718453302", 3, { pct: 12, factura: 2 }) },
-      { id: "l4", nombre: "Esteban Mora", telefono: "+593 98 760 2219", correo: "emora@moraasociados.ec", red: "X", servicioId: "s6", vendedorId: "v2", estado: "VENTA_CONCRETADA", fechaCreacion: hace(50), venta: venta("s6", "Esteban Mora", "1790045218001", 6, { pct: 15, factura: 1 }) },
-      { id: "l3", nombre: "Paola Cedeño", telefono: "+593 96 455 1038", correo: "paola.cedeno@outlook.com", red: "TikTok", servicioId: "s4", vendedorId: "v1", estado: "POR_VERIFICAR", fechaCreacion: hace(20), venta: venta("s4", "Paola Cedeño", "1311874490", 1, null) },
-      { id: "l2", nombre: "Jorge Andrade", telefono: "+593 99 601 8872", correo: "jorge.andrade@gmail.com", red: "Facebook", servicioId: "s2", vendedorId: "v2", estado: "GESTIONANDO", fechaCreacion: hace(10), venta: null },
-      { id: "l1", nombre: "Daniela Ruiz", telefono: "+593 98 245 6610", correo: "dani.ruiz@gmail.com", red: "Instagram", servicioId: "s1", vendedorId: "v1", estado: "NUEVO", fechaCreacion: hace(4), venta: null },
+      {
+        id: "l6",
+        nombre: "Andrés Salazar",
+        telefono: "+593 98 114 5520",
+        correo: "andres.salazar@gmail.com",
+        red: "TikTok",
+        servicioId: "s5",
+        vendedorId: "v2",
+        estado: "NUEVO",
+        fechaCreacion: hace(1),
+        venta: null,
+        respuestas: [],
+      },
+      {
+        id: "l5",
+        nombre: "Gabriela Vera",
+        telefono: "+593 99 320 7741",
+        correo: "gaby.vera@hotmail.com",
+        red: "Instagram",
+        servicioId: "s3",
+        vendedorId: "v1",
+        estado: "VENTA_CONCRETADA",
+        fechaCreacion: hace(30),
+        venta: venta("s3", "Gabriela Vera", "1718453302", 3, { pct: 12, factura: 2 }),
+        respuestas: [],
+      },
+      {
+        id: "l4",
+        nombre: "Esteban Mora",
+        telefono: "+593 98 760 2219",
+        correo: "emora@moraasociados.ec",
+        red: "X",
+        servicioId: "s6",
+        vendedorId: "v2",
+        estado: "VENTA_CONCRETADA",
+        fechaCreacion: hace(50),
+        venta: venta("s6", "Esteban Mora", "1790045218001", 6, { pct: 15, factura: 1 }),
+        respuestas: [],
+      },
+      {
+        id: "l3",
+        nombre: "Paola Cedeño",
+        telefono: "+593 96 455 1038",
+        correo: "paola.cedeno@outlook.com",
+        red: "TikTok",
+        servicioId: "s4",
+        vendedorId: "v1",
+        estado: "POR_VERIFICAR",
+        fechaCreacion: hace(20),
+        venta: venta("s4", "Paola Cedeño", "1311874490", 1, null),
+        respuestas: [],
+      },
+      {
+        id: "l2",
+        nombre: "Jorge Andrade",
+        telefono: "+593 99 601 8872",
+        correo: "jorge.andrade@gmail.com",
+        red: "Facebook",
+        servicioId: "s2",
+        vendedorId: "v2",
+        estado: "GESTIONANDO",
+        fechaCreacion: hace(10),
+        venta: null,
+        respuestas: [
+          {
+            etiqueta: "¿En qué horario prefieres tu asesoría?",
+            tipo: "select",
+            valor: "Noche (18:00-22:00)",
+          },
+          {
+            etiqueta: "Cuéntanos brevemente tu objetivo",
+            tipo: "textarea",
+            valor: "Necesito hablar en público sin nervios para exponer mi tesis.",
+          },
+        ],
+      },
+      {
+        id: "l1",
+        nombre: "Daniela Ruiz",
+        telefono: "+593 98 245 6610",
+        correo: "dani.ruiz@gmail.com",
+        red: "Instagram",
+        servicioId: "s1",
+        vendedorId: "v1",
+        estado: "NUEVO",
+        fechaCreacion: hace(4),
+        venta: null,
+        respuestas: [
+          {
+            etiqueta: "¿En qué horario prefieres tu asesoría?",
+            tipo: "select",
+            valor: "Tarde (13:00-17:00)",
+          },
+        ],
+      },
     ],
     ultimoVendedorId: "v2",
     siguienteId: 7,

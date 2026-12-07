@@ -1,21 +1,50 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { BadgeDollarSign, CheckCircle2, FileText, Inbox, Plus, Trash2, TrendingUp, Wallet } from "lucide-react";
+import {
+  BadgeDollarSign,
+  CheckCircle2,
+  FileText,
+  Inbox,
+  Plus,
+  Trash2,
+  TrendingUp,
+  Wallet,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { ESTADOS_LEAD, desglose, metricas, type EstadoLead, type Vendedor } from "@/lib/crm";
+import { ConfigFormulario } from "./ConfigFormulario";
 import { FacturaDialog } from "./Factura";
-import { Barra, ETIQUETA_ESTADO, EstadoBadge, GrillaServicios, Kpi, Panel, RedBadge, Seccion, Vacio, dinero, fecha } from "./shared";
+import {
+  Barra,
+  ETIQUETA_ESTADO,
+  EstadoBadge,
+  GrillaServicios,
+  Kpi,
+  Panel,
+  RedBadge,
+  Seccion,
+  Vacio,
+  dinero,
+  fecha,
+} from "./shared";
 import { useCrm } from "./store";
 
 export function VistaAdmin({ tab }: { tab: string }) {
   if (tab === "pagos") return <Pagos />;
   if (tab === "equipo") return <Equipo />;
   if (tab === "servicios") return <Catalogo />;
+  if (tab === "formulario") return <ConfigFormulario />;
   return <Resumen />;
 }
 
@@ -23,20 +52,44 @@ function Resumen() {
   const { state } = useCrm();
   const [factura, setFactura] = useState<string | null>(null);
   const [filtro, setFiltro] = useState<EstadoLead | "TODOS">("TODOS");
-  const visibles = filtro === "TODOS" ? state.leads : state.leads.filter((l) => l.estado === filtro);
+  const visibles =
+    filtro === "TODOS" ? state.leads : state.leads.filter((l) => l.estado === filtro);
   const m = metricas(state, new Date());
   const maxVendedor = Math.max(0, ...m.porVendedor.map((f) => f.totalVendido));
   const maxServicio = Math.max(0, ...m.rankingServicios.map((s) => s.cantidad));
-  const nombreVendedor = (id: string | null) => state.vendedores.find((v) => v.id === id)?.nombre ?? "Sin asignar";
+  const nombreVendedor = (id: string | null) =>
+    state.vendedores.find((v) => v.id === id)?.nombre ?? "Sin asignar";
 
   return (
     <div className="space-y-6">
-      <Seccion titulo="Resumen del negocio" descripcion="Se actualiza al instante con cada lead, venta y pago confirmado.">
+      <Seccion
+        titulo="Resumen del negocio"
+        descripcion="Se actualiza al instante con cada lead, venta y pago confirmado."
+      >
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Kpi icono={TrendingUp} etiqueta="Ingresos del mes" valor={dinero(m.ingresosMes)} nota="Sin IVA" destacado />
-          <Kpi icono={BadgeDollarSign} etiqueta="Ventas concretadas" valor={String(m.ventasConcretadas)} />
-          <Kpi icono={Wallet} etiqueta="Comisiones por pagar" valor={dinero(m.comisionesPorPagar)} />
-          <Kpi icono={Inbox} etiqueta="Leads activos" valor={String(m.leadsActivos)} nota={`${m.porVerificar} por verificar · ${m.noProcedieron} no procedieron`} />
+          <Kpi
+            icono={TrendingUp}
+            etiqueta="Ingresos del mes"
+            valor={dinero(m.ingresosMes)}
+            nota="Sin IVA"
+            destacado
+          />
+          <Kpi
+            icono={BadgeDollarSign}
+            etiqueta="Ventas concretadas"
+            valor={String(m.ventasConcretadas)}
+          />
+          <Kpi
+            icono={Wallet}
+            etiqueta="Comisiones por pagar"
+            valor={dinero(m.comisionesPorPagar)}
+          />
+          <Kpi
+            icono={Inbox}
+            etiqueta="Leads activos"
+            valor={String(m.leadsActivos)}
+            nota={`${m.porVerificar} por verificar · ${m.noProcedieron} no procedieron`}
+          />
         </div>
       </Seccion>
 
@@ -47,7 +100,9 @@ function Resumen() {
             {m.porVendedor.map((f) => (
               <Barra
                 key={f.vendedor.id}
-                etiqueta={f.vendedor.eliminado ? `${f.vendedor.nombre} (eliminado)` : f.vendedor.nombre}
+                etiqueta={
+                  f.vendedor.eliminado ? `${f.vendedor.nombre} (eliminado)` : f.vendedor.nombre
+                }
                 valor={f.totalVendido}
                 max={maxVendedor}
                 detalle={`${f.ventas.length} ventas · ${dinero(f.totalVendido)} · comisión ${dinero(f.comisiones)}`}
@@ -62,7 +117,13 @@ function Resumen() {
               <p className="text-sm text-muted-foreground">Aún no hay ventas concretadas.</p>
             ) : (
               m.rankingServicios.map((s, i) => (
-                <Barra key={s.nombre} etiqueta={`${i + 1}. ${s.nombre}`} valor={s.cantidad} max={maxServicio} detalle={`${s.cantidad} · ${dinero(s.monto)}`} />
+                <Barra
+                  key={s.nombre}
+                  etiqueta={`${i + 1}. ${s.nombre}`}
+                  valor={s.cantidad}
+                  max={maxServicio}
+                  detalle={`${s.cantidad} · ${dinero(s.monto)}`}
+                />
               ))
             )}
           </div>
@@ -71,9 +132,14 @@ function Resumen() {
 
       <Panel>
         <h3 className="text-lg font-bold">Todos los leads</h3>
-        <div className="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0" role="group" aria-label="Filtrar leads por estado">
+        <div
+          className="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0"
+          role="group"
+          aria-label="Filtrar leads por estado"
+        >
           {(["TODOS", ...ESTADOS_LEAD] as const).map((e) => {
-            const total = e === "TODOS" ? state.leads.length : state.leads.filter((l) => l.estado === e).length;
+            const total =
+              e === "TODOS" ? state.leads.length : state.leads.filter((l) => l.estado === e).length;
             return (
               <button
                 key={e}
@@ -82,24 +148,49 @@ function Resumen() {
                 onClick={() => setFiltro(e)}
                 className={cn(
                   "shrink-0 rounded-full border px-3.5 py-2 text-sm font-medium transition",
-                  filtro === e ? "border-primary bg-primary text-primary-foreground" : "bg-card text-muted-foreground hover:text-foreground",
+                  filtro === e
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "bg-card text-muted-foreground hover:text-foreground",
                 )}
               >
-                {e === "TODOS" ? "Todos" : ETIQUETA_ESTADO[e]} <span className="tabular-nums opacity-70">{total}</span>
+                {e === "TODOS" ? "Todos" : ETIQUETA_ESTADO[e]}{" "}
+                <span className="tabular-nums opacity-70">{total}</span>
               </button>
             );
           })}
         </div>
-        {visibles.length === 0 ? <p className="mt-4 text-sm text-muted-foreground">No hay leads en este estado.</p> : null}
+        {visibles.length === 0 ? (
+          <p className="mt-4 text-sm text-muted-foreground">No hay leads en este estado.</p>
+        ) : null}
         <ul className="mt-3 divide-y">
           {visibles.map((lead) => (
-            <li key={lead.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-3">
+            <li
+              key={lead.id}
+              className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-3"
+            >
               <div className="min-w-0">
                 <p className="truncate font-semibold">{lead.nombre}</p>
                 <p className="truncate text-sm text-muted-foreground">
                   {nombreVendedor(lead.vendedorId)} · {fecha(lead.fechaCreacion)}
                 </p>
-                <div className="mt-1.5"><RedBadge red={lead.red} /></div>
+                <div className="mt-1.5">
+                  <RedBadge red={lead.red} />
+                </div>
+                {lead.respuestas.length > 0 ? (
+                  <details className="mt-2 text-xs text-muted-foreground">
+                    <summary className="cursor-pointer font-medium">
+                      Respuestas adicionales ({lead.respuestas.length})
+                    </summary>
+                    <ul className="mt-1 space-y-0.5">
+                      {lead.respuestas.map((r, i) => (
+                        <li key={i} className="truncate">
+                          <span className="font-medium text-foreground">{r.etiqueta}:</span>{" "}
+                          {r.tipo === "checkbox" ? (r.valor ? "Sí" : "No") : String(r.valor)}
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                ) : null}
               </div>
               <div className="flex flex-col items-end gap-2">
                 <EstadoBadge estado={lead.estado} />
@@ -124,7 +215,10 @@ function Pagos() {
   const pendientes = state.leads.filter((l) => l.estado === "POR_VERIFICAR" && l.venta);
 
   return (
-    <Seccion titulo="Verificación de pagos" descripcion="Revisa el comprobante y confirma cuando el dinero esté en tu cuenta.">
+    <Seccion
+      titulo="Verificación de pagos"
+      descripcion="Revisa el comprobante y confirma cuando el dinero esté en tu cuenta."
+    >
       {pendientes.length === 0 ? (
         <Vacio>No hay pagos pendientes de verificar.</Vacio>
       ) : (
@@ -141,25 +235,43 @@ function Pagos() {
                   aria-label={`Ampliar comprobante de ${lead.nombre}`}
                   className="overflow-hidden rounded-xl border bg-muted"
                 >
-                  <img src={venta.voucherUrl} alt={`Comprobante de ${lead.nombre}`} className="h-48 w-full object-contain" />
+                  <img
+                    src={venta.voucherUrl}
+                    alt={`Comprobante de ${lead.nombre}`}
+                    className="h-48 w-full object-contain"
+                  />
                 </button>
                 <div className="min-w-0 flex-1">
                   <h3 className="truncate font-bold">{lead.nombre}</h3>
                   <p className="text-sm text-muted-foreground">
-                    {venta.servicioNombre} · {venta.cantidad} {venta.cantidad === 1 ? "cupo" : "cupos"} × {dinero(venta.precio)}
+                    {venta.servicioNombre} · {venta.cantidad}{" "}
+                    {venta.cantidad === 1 ? "cupo" : "cupos"} × {dinero(venta.precio)}
                   </p>
                   <p className="text-sm text-muted-foreground">Cédula/RUC: {venta.cedula}</p>
                   <p className="mt-1 text-sm">
-                    Debe ingresar <span className="font-semibold">{dinero(desglose(venta.precio, venta.cantidad).total)}</span> (con IVA)
+                    Debe ingresar{" "}
+                    <span className="font-semibold">
+                      {dinero(desglose(venta.precio, venta.cantidad).total)}
+                    </span>{" "}
+                    (con IVA)
                   </p>
                   <p className="text-sm text-muted-foreground">
-                    Vendedor: {vendedor ? `${vendedor.nombre} · comisión ${vendedor.comision}%` : "Sin asignar"}
+                    Vendedor:{" "}
+                    {vendedor
+                      ? `${vendedor.nombre} · comisión ${vendedor.comision}%`
+                      : "Sin asignar"}
                   </p>
                 </div>
                 <Button
                   onClick={() => {
-                    dispatch({ tipo: "CONFIRMAR_PAGO", leadId: lead.id, ahora: new Date().toISOString() });
-                    toast.success(`Pago de ${lead.nombre} confirmado`, { description: "Comisión liberada y factura habilitada." });
+                    dispatch({
+                      tipo: "CONFIRMAR_PAGO",
+                      leadId: lead.id,
+                      ahora: new Date().toISOString(),
+                    });
+                    toast.success(`Pago de ${lead.nombre} confirmado`, {
+                      description: "Comisión liberada y factura habilitada.",
+                    });
                   }}
                 >
                   <CheckCircle2 /> Confirmar Pago en Banca
@@ -175,7 +287,9 @@ function Pagos() {
             <DialogTitle>Comprobante de transferencia</DialogTitle>
             <DialogDescription>Subido por el vendedor al registrar la venta.</DialogDescription>
           </DialogHeader>
-          {ampliado ? <img src={ampliado} alt="Comprobante ampliado" className="w-full rounded-xl border" /> : null}
+          {ampliado ? (
+            <img src={ampliado} alt="Comprobante ampliado" className="w-full rounded-xl border" />
+          ) : null}
         </DialogContent>
       </Dialog>
     </Seccion>
@@ -192,7 +306,11 @@ function FilaVendedor({ vendedor }: { vendedor: Vendedor }) {
     <Panel className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
       <div className="min-w-0">
         <h3 className="truncate font-bold">{vendedor.nombre}</h3>
-        <p className={operativo ? "text-sm font-medium text-success" : "text-sm font-medium text-warning"}>
+        <p
+          className={
+            operativo ? "text-sm font-medium text-success" : "text-sm font-medium text-warning"
+          }
+        >
           {operativo ? "Operativo · recibe leads" : "Vacaciones · no recibe leads"}
         </p>
       </div>
@@ -202,7 +320,11 @@ function FilaVendedor({ vendedor }: { vendedor: Vendedor }) {
             checked={operativo}
             aria-label={`${vendedor.nombre} operativo`}
             onCheckedChange={(activo) =>
-              dispatch({ tipo: "CAMBIAR_ESTADO_VENDEDOR", vendedorId: vendedor.id, estado: activo ? "OPERATIVO" : "VACACIONES" })
+              dispatch({
+                tipo: "CAMBIAR_ESTADO_VENDEDOR",
+                vendedorId: vendedor.id,
+                estado: activo ? "OPERATIVO" : "VACACIONES",
+              })
             }
           />
           Operativo
@@ -234,7 +356,11 @@ function FilaVendedor({ vendedor }: { vendedor: Vendedor }) {
           aria-label={`Eliminar a ${vendedor.nombre}`}
           className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
           onClick={() => {
-            if (window.confirm(`¿Eliminar a ${vendedor.nombre}? Sus leads abiertos se repartirán entre el resto del equipo.`)) {
+            if (
+              window.confirm(
+                `¿Eliminar a ${vendedor.nombre}? Sus leads abiertos se repartirán entre el resto del equipo.`,
+              )
+            ) {
               dispatch({ tipo: "ELIMINAR_VENDEDOR", vendedorId: vendedor.id });
               toast.success(`${vendedor.nombre} fue eliminado del equipo`);
             }
@@ -266,22 +392,42 @@ function Equipo() {
   };
 
   return (
-    <Seccion titulo="Equipo de ventas" descripcion="Los leads nuevos se reparten por turnos entre quienes están operativos.">
+    <Seccion
+      titulo="Equipo de ventas"
+      descripcion="Los leads nuevos se reparten por turnos entre quienes están operativos."
+    >
       <div className="space-y-3">
-        {equipo.length === 0 ? <Vacio>No hay vendedores en el equipo.</Vacio> : equipo.map((v) => <FilaVendedor key={v.id} vendedor={v} />)}
+        {equipo.length === 0 ? (
+          <Vacio>No hay vendedores en el equipo.</Vacio>
+        ) : (
+          equipo.map((v) => <FilaVendedor key={v.id} vendedor={v} />)
+        )}
       </div>
       <Panel>
         <h3 className="text-lg font-bold">Agregar vendedor</h3>
-        <form onSubmit={agregar} className="mt-3 grid gap-3 sm:grid-cols-[minmax(0,1fr)_8rem_auto] sm:items-end">
+        <form
+          onSubmit={agregar}
+          className="mt-3 grid gap-3 sm:grid-cols-[minmax(0,1fr)_8rem_auto] sm:items-end"
+        >
           <div className="space-y-1.5">
             <Label htmlFor="nuevo-vendedor">Nombre</Label>
             <Input id="nuevo-vendedor" value={nombre} onChange={(e) => setNombre(e.target.value)} />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="nueva-comision">Comisión (%)</Label>
-            <Input id="nueva-comision" type="number" min={0} max={100} step={0.5} value={comision} onChange={(e) => setComision(e.target.value)} />
+            <Input
+              id="nueva-comision"
+              type="number"
+              min={0}
+              max={100}
+              step={0.5}
+              value={comision}
+              onChange={(e) => setComision(e.target.value)}
+            />
           </div>
-          <Button type="submit"><Plus /> Agregar</Button>
+          <Button type="submit">
+            <Plus /> Agregar
+          </Button>
         </form>
       </Panel>
     </Seccion>
@@ -301,7 +447,12 @@ function Catalogo() {
       toast.error("Completa nombre, precio mayor a 0 y dato adicional.");
       return;
     }
-    dispatch({ tipo: "AGREGAR_SERVICIO", nombre: nombre.trim(), precio: p, datoAdicional: dato.trim() });
+    dispatch({
+      tipo: "AGREGAR_SERVICIO",
+      nombre: nombre.trim(),
+      precio: p,
+      datoAdicional: dato.trim(),
+    });
     toast.success("Servicio agregado al catálogo");
     setNombre("");
     setPrecio("");
@@ -309,7 +460,10 @@ function Catalogo() {
   };
 
   return (
-    <Seccion titulo="Catálogo de servicios" descripcion="Precios sin IVA. Solo tú puedes agregar o eliminar servicios.">
+    <Seccion
+      titulo="Catálogo de servicios"
+      descripcion="Precios sin IVA. Solo tú puedes agregar o eliminar servicios."
+    >
       <GrillaServicios
         servicios={state.servicios}
         onEliminar={(s) => {
@@ -321,20 +475,41 @@ function Catalogo() {
       />
       <Panel>
         <h3 className="text-lg font-bold">Agregar servicio</h3>
-        <form onSubmit={agregar} className="mt-3 grid gap-3 md:grid-cols-[minmax(0,1.3fr)_8rem_minmax(0,1fr)_auto] md:items-end">
+        <form
+          onSubmit={agregar}
+          className="mt-3 grid gap-3 md:grid-cols-[minmax(0,1.3fr)_8rem_minmax(0,1fr)_auto] md:items-end"
+        >
           <div className="space-y-1.5">
             <Label htmlFor="servicio-nombre">Nombre</Label>
-            <Input id="servicio-nombre" value={nombre} onChange={(e) => setNombre(e.target.value)} />
+            <Input
+              id="servicio-nombre"
+              value={nombre}
+              onChange={(e) => setNombre(e.target.value)}
+            />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="servicio-precio">Precio (USD)</Label>
-            <Input id="servicio-precio" type="number" min={0} step={0.01} value={precio} onChange={(e) => setPrecio(e.target.value)} />
+            <Input
+              id="servicio-precio"
+              type="number"
+              min={0}
+              step={0.01}
+              value={precio}
+              onChange={(e) => setPrecio(e.target.value)}
+            />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="servicio-dato">Dato adicional</Label>
-            <Input id="servicio-dato" value={dato} onChange={(e) => setDato(e.target.value)} placeholder="Duración: 4 semanas" />
+            <Input
+              id="servicio-dato"
+              value={dato}
+              onChange={(e) => setDato(e.target.value)}
+              placeholder="Duración: 4 semanas"
+            />
           </div>
-          <Button type="submit"><Plus /> Agregar</Button>
+          <Button type="submit">
+            <Plus /> Agregar
+          </Button>
         </form>
       </Panel>
     </Seccion>

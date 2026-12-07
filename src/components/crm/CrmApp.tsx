@@ -2,6 +2,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import {
   BadgeDollarSign,
   BookOpen,
+  ClipboardList,
   GraduationCap,
   Inbox,
   LayoutDashboard,
@@ -64,12 +65,20 @@ export function CrmApp({ rol, tab }: { rol: string; tab: string }) {
     const porVerificar = metricas(state, new Date()).porVerificar;
     items = [
       { id: "resumen", etiqueta: "Resumen", icono: LayoutDashboard },
-      { id: "pagos", etiqueta: "Pagos", icono: Landmark, ...(porVerificar > 0 ? { aviso: porVerificar } : {}) },
+      {
+        id: "pagos",
+        etiqueta: "Pagos",
+        icono: Landmark,
+        ...(porVerificar > 0 ? { aviso: porVerificar } : {}),
+      },
       { id: "equipo", etiqueta: "Equipo", icono: Users },
       { id: "servicios", etiqueta: "Servicios", icono: BookOpen },
+      { id: "formulario", etiqueta: "Formulario", icono: ClipboardList },
     ];
   } else if (vendedorActivo) {
-    const nuevos = state.leads.filter((l) => l.vendedorId === vendedorActivo.id && l.estado === "NUEVO").length;
+    const nuevos = state.leads.filter(
+      (l) => l.vendedorId === vendedorActivo.id && l.estado === "NUEVO",
+    ).length;
     items = [
       { id: "leads", etiqueta: "Leads", icono: Inbox, ...(nuevos > 0 ? { aviso: nuevos } : {}) },
       { id: "ventas", etiqueta: "Mis ventas", icono: BadgeDollarSign },
@@ -108,7 +117,9 @@ export function CrmApp({ rol, tab }: { rol: string; tab: string }) {
                 <item.icono className="size-4.5 shrink-0" />
                 <span className="flex-1">{item.etiqueta}</span>
                 {item.aviso ? (
-                  <span className="rounded-full bg-sidebar-foreground px-2 text-xs font-bold text-sidebar">{item.aviso}</span>
+                  <span className="rounded-full bg-sidebar-foreground px-2 text-xs font-bold text-sidebar">
+                    {item.aviso}
+                  </span>
                 ) : null}
               </Link>
             ))}
@@ -206,7 +217,10 @@ export function CrmApp({ rol, tab }: { rol: string; tab: string }) {
       </main>
 
       {items.length > 0 ? (
-        <nav aria-label="Secciones" className="fixed inset-x-0 bottom-0 z-30 flex border-t bg-card lg:hidden">
+        <nav
+          aria-label="Secciones"
+          className="fixed inset-x-0 bottom-0 z-30 flex border-t bg-card lg:hidden"
+        >
           {items.map((item) => (
             <Link
               key={item.id}
@@ -218,7 +232,12 @@ export function CrmApp({ rol, tab }: { rol: string; tab: string }) {
                 item.id === tabActual ? "text-primary" : "text-muted-foreground",
               )}
             >
-              <span className={cn("relative flex h-7 w-12 items-center justify-center rounded-full", item.id === tabActual && "bg-secondary")}>
+              <span
+                className={cn(
+                  "relative flex h-7 w-12 items-center justify-center rounded-full",
+                  item.id === tabActual && "bg-secondary",
+                )}
+              >
                 <item.icono className="size-5" />
                 {item.aviso ? (
                   <span className="absolute -top-1 right-0 rounded-full bg-highlight px-1.5 text-[10px] font-bold text-highlight-foreground">

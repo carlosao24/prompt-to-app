@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
   autenticar,
+  camposActivos,
   comisionDe,
   estadoInicial,
   metricas,
   desglose,
+  parsearOpciones,
   reducer,
+  respuestaCompletada,
   resumenVendedor,
   siguienteVendedor,
   type CrmState,
@@ -27,9 +30,11 @@ const datos: DatosLead = {
   correo: "c@x.com",
   red: "Instagram",
   servicioId: "s1",
+  respuestas: [],
 };
 
-const crear = (s: CrmState) => reducer(s, { tipo: "CREAR_LEAD", datos, ahora: "2026-12-05T12:00:00Z" });
+const crear = (s: CrmState) =>
+  reducer(s, { tipo: "CREAR_LEAD", datos, ahora: "2026-12-05T12:00:00Z" });
 
 describe("reparto de leads", () => {
   it("rota en orden estricto 1 → 2 → 3 → 1", () => {
@@ -80,13 +85,19 @@ describe("inicio de sesión del equipo", () => {
       nombre: "Carlos Pérez",
       vendedorId: "v1",
     });
-    expect(autenticar(base.vendedores, "Maria Gomez", "Vendedor123*")).toMatchObject({ vendedorId: "v2" });
-    expect(autenticar(base.vendedores, "Luis Torres", "Vendedor123*")).toMatchObject({ vendedorId: "v3" });
+    expect(autenticar(base.vendedores, "Maria Gomez", "Vendedor123*")).toMatchObject({
+      vendedorId: "v2",
+    });
+    expect(autenticar(base.vendedores, "Luis Torres", "Vendedor123*")).toMatchObject({
+      vendedorId: "v3",
+    });
   });
 
   it("ignora mayúsculas, tildes y espacios extra en el usuario", () => {
     const base = s();
-    expect(autenticar(base.vendedores, "  carlos pérez ", "Vendedor123*")).toMatchObject({ vendedorId: "v1" });
+    expect(autenticar(base.vendedores, "  carlos pérez ", "Vendedor123*")).toMatchObject({
+      vendedorId: "v1",
+    });
     expect(autenticar(base.vendedores, "ANDREA", "Admin2026!")?.tipo).toBe("ADMIN");
   });
 
@@ -113,6 +124,92 @@ describe("inicio de sesión del equipo", () => {
     let base = s();
     base = reducer(base, { tipo: "ELIMINAR_VENDEDOR", vendedorId: "v1" });
     expect(autenticar(base.vendedores, "Carlos Perez", "Vendedor123*")).toBeNull();
+  });
+});
+
+describe("editor del formulario público (solo administradora)", () => {
+  const base = () => estadoInicial(new Date("2026-12-05T12:00:00Z"));
+  const campoNuevo = {
+    etiqueta: "¿En qué ciudad estás?",
+    tipo: "texto" as const,
+    opciones: [],
+    obligatorio: true,
+    activo: true,
+  };
+
+  it("agrega, actualiza y elimina campos personalizados", () => {
+    let s = base();
+    s = reducer(s, { tipo: "AGREGAR_CAMPO_FORM", campo: campoNuevo });
+    const agregado = s.camposFormulario.find((c) => c.etiqueta === "¿En qué ciudad estás?");
+    expect(agregado).toMatchObject({ obligatorio: true, activo: true });
+    expect(agregado?.id).toBeTruthy();
+
+    s = reducer(s, {
+      tipo: "ACTUALIZAR_CAMPO_FORM",
+      id: agregado!.id,
+      campo: { ...campoNuevo, etiqueta: "¿En qué provincia estás?", activo: false },
+    });
+    expect(s.camposFormulario.find((c) => c.id === agregado!.id)?.etiqueta).toBe(
+      "¿En qué provincia estás?",
+    );
+    expect(s.camposFormulario.find((c) => c.id === agregado!.id)?.activo).toBe(false);
+
+    s = reducer(s, { tipo: "ELIMINAR_CAMPO_FORM", id: agregado!.id });
+    expect(s.camposFormulario.some((c) => c.id === agregado!.id)).toBe(false);
+  });
+
+  it("no agrega un campo sin etiqueta", () => {
+    const s = base();
+    const sinEtiqueta = reducer(s, {
+      tipo: "AGREGAR_CAMPO_FORM",
+      campo: { etiqueta: "  ", tipo: "texto", opciones: [], obligatorio: false, activo: true },
+    });
+    expect(sinEtiqueta).toBe(s);
+  });
+
+  it("parsea opciones separadas por coma", () => {
+    expect(parsearOpciones("Mañana, Tarde ,  , Noche")).toEqual(["Mañana", "Tarde", "Noche"]);
+  });
+
+  it("los campos inactivos no cuentan como visibles y un obligatorio exige respuesta", () => {
+    const s = base();
+    const visibles = camposActivos(s.camposFormulario);
+    expect(visibles.map((c) => c.id)).toEqual(["cf1", "cf2"]);
+    const horario = visibles.find((c) => c.id === "cf1");
+    const objetivo = visibles.find((c) => c.id === "cf2");
+    expect(horario?.obligatorio).toBe(true);
+    expect(respuestaCompletada(horario!, "")).toBe(false);
+    expect(respuestaCompletada(horario!, "Mañana (8:00-12:00)")).toBe(true);
+    expect(objetivo?.obligatorio).toBe(false);
+    expect(respuestaCompletada(objetivo!, "")).toBe(true);
+    const casilla = s.camposFormulario.find((c) => c.id === "cf3");
+    expect(casilla?.activo).toBe(false);
+    expect(respuestaCompletada(casilla!, false)).toBe(true);
+  });
+
+  it("guarda las respuestas adicionales junto con el lead creado", () => {
+    let s = base();
+    s = reducer(s, {
+      tipo: "CREAR_LEAD",
+      datos: {
+        ...datos,
+        respuestas: [
+          {
+            etiqueta: "¿En qué horario prefieres tu asesoría?",
+            tipo: "select",
+            valor: "Noche (18:00-22:00)",
+          },
+        ],
+      },
+      ahora: "2026-12-05T12:00:00Z",
+    });
+    expect(s.leads[0]?.respuestas).toEqual([
+      {
+        etiqueta: "¿En qué horario prefieres tu asesoría?",
+        tipo: "select",
+        valor: "Noche (18:00-22:00)",
+      },
+    ]);
   });
 });
 
@@ -152,7 +249,15 @@ describe("factura y comisiones", () => {
 describe("cupos, cédula y no procedió", () => {
   const ahora = "2026-12-05T12:00:00Z";
   const base = () => estadoInicial(new Date(ahora));
-  const venta = { tipo: "REGISTRAR_VENTA", leadId: "l2", servicioId: "s2", cantidad: 3, cedula: "1790045218001", voucherUrl: "x", ahora } as const;
+  const venta = {
+    tipo: "REGISTRAR_VENTA",
+    leadId: "l2",
+    servicioId: "s2",
+    cantidad: 3,
+    cedula: "1790045218001",
+    voucherUrl: "x",
+    ahora,
+  } as const;
 
   it("calcula subtotal, IVA y total por cantidad de cupos", () => {
     expect(desglose(120, 3)).toEqual({ subtotal: 360, iva: 54, total: 414 });
@@ -195,7 +300,11 @@ describe("cupos, cédula y no procedió", () => {
 
   it("No procedió no aplica a leads con venta registrada o concretada", () => {
     const s = base();
-    expect(reducer(s, { tipo: "NO_PROCEDIO", leadId: "l3" }).leads.find((l) => l.id === "l3")?.estado).toBe("POR_VERIFICAR");
-    expect(reducer(s, { tipo: "NO_PROCEDIO", leadId: "l5" }).leads.find((l) => l.id === "l5")?.estado).toBe("VENTA_CONCRETADA");
+    expect(
+      reducer(s, { tipo: "NO_PROCEDIO", leadId: "l3" }).leads.find((l) => l.id === "l3")?.estado,
+    ).toBe("POR_VERIFICAR");
+    expect(
+      reducer(s, { tipo: "NO_PROCEDIO", leadId: "l5" }).leads.find((l) => l.id === "l5")?.estado,
+    ).toBe("VENTA_CONCRETADA");
   });
 });
